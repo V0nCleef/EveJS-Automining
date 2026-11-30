@@ -136,6 +136,95 @@ class Fixture:
 
 
 class ClientTests(unittest.TestCase):
+    def test_docking_retries_after_native_approach_stalls_without_spamming(self):
+        f = Fixture()
+        retry = f.job.docking
+        clock = [100]
+        calls = []
+        ball = NS(surfaceDist=12000)
+        f.scope['_am_blue'].os = NS(GetWallclockTime=lambda: clock[0])
+
+        class UserError(Exception):
+            msg = 'DockingApproach'
+
+        def dock(*args):
+            calls.append(args)
+            if len(calls) == 1:
+                raise UserError()
+
+        f.PerformSessionChange = lambda _, fn, *args: fn(*args)
+        with patch.dict(sys.modules, {'eveexceptions': NS(UserError=UserError)}):
+            park = NS(CmdDock=dock)
+            station = f.trip['station']
+            retry.dock(f.job, station, (park, ball))
+            clock[0] += 100000000
+            ball.surfaceDist -= 4000
+            retry.dock(f.job, station, (park, ball))
+            clock[0] += 100000000
+            retry.dock(f.job, station, (park, ball))
+            self.assertEqual(calls, [(600, 10)])
+            clock[0] += 20000001
+            retry.dock(f.job, station, (park, ball))
+            self.assertEqual(calls, [(600, 10), (600, 10)])
+            f.session.stationid = 600
+            clock[0] += 50000000
+            retry.dock(f.job, station, (park, ball))
+            self.assertEqual(len(calls), 2)
+
+    def test_local_upwell_retry_uses_structure_service(self):
+        f = Fixture(structure=True)
+        calls = []
+        ball = NS(surfaceDist=12000)
+        f.Dock = lambda *args: calls.append(args)
+        f.PerformSessionChange = lambda _, fn, *args: fn(*args)
+        f.scope['_am_blue'].os = NS(GetWallclockTime=lambda: 100)
+        with patch.dict(sys.modules, {'eveexceptions': NS(UserError=RuntimeError)}):
+            f.job.docking.dock(f.job, {'stationID': 9001, 'kind': 'structure'}, (NS(), ball))
+        self.assertEqual(calls, [(9001, 10)])
+
+    def test_local_ore_trip_waits_for_dock_before_transferring(self):
+        f = Fixture(same_system=True)
+        f.trip['station']['systemID'] = 30
+        calls = []
+        ball = NS(surfaceDist=12000)
+        clock = [1]
+        f.scope['_am_blue'].os = NS(GetWallclockTime=lambda: clock[0])
+        f.GetRemotePark = f.GetBallpark = lambda: f
+        f.GetBall = lambda station: ball
+        f.InWarp = lambda: False
+        f.PerformSessionChange = lambda _, fn, *args: fn(*args)
+
+        class UserError(Exception):
+            msg = 'DockingApproach'
+
+        def dock(station, ship):
+            calls.append((station, ship))
+            if len(calls) == 1:
+                raise UserError()
+            f.session.stationid = station
+            f.trip['phase'] = 'unloading'
+
+        def tick(_):
+            clock[0] += 130000000
+            f.sleeps += 1
+            self.assertLess(f.sleeps, 10)
+            self.assertFalse(any(type(event) is tuple and event[0] == 'transfer' for event in f.events)
+                             and len(calls) < 2)
+
+        f.CmdDock = dock
+        f.scope['_am_blue'].pyos.synchro.SleepWallclock = tick
+        modules = {
+            'eve': types.ModuleType('eve'), 'eve.common': types.ModuleType('eve.common'),
+            'eve.common.lib': NS(appConst=NS(containerHangar=10004, minWarpDistance=150000)),
+            'eveexceptions': NS(UserError=UserError),
+        }
+        with patch.dict(sys.modules, modules):
+            f.job.run()
+        self.assertEqual(calls, [(600, 10), (600, 10)])
+        self.assertIn(('rpc', 'complete'), f.events)
+        self.assertNotIn(('route', [600]), f.events)
+        self.assertEqual(f.route, [999])
+
     def test_upwell_trip_uses_structure_location_for_route_and_unload(self):
         f = Fixture(structure=True)
         f.run()

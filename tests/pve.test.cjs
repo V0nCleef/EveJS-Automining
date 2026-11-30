@@ -25,14 +25,15 @@ function fixture(options={}) {
   }
   const pilot1=pilot(1);
   function rat(id,typeID=20,hp=100,extra={}){const e={kind:"ship",itemID:id,typeID,nativeNpc:true,operatorKind:"asteroidBeltRat",mode:"STOP",position:{x:5000,y:0,z:0},grid:"belt",hp,...extra};scene.dynamicEntities.set(id,e);return e;}
+  if(options.loot)native.loot=options.loot;
   const pve=createPVE({getSpace:()=>({getSceneForSession:s=>s.scene}),getSession:id=>sessions.get(id),getState:s=>states.get(s.characterID),getFleet:()=>fleet,save:()=>saveError,clock:()=>time,native,
-    deployment:options.deployment,logError:message=>errors.push(message),
+    deployment:options.deployment,supplyState:options.supplyState,serviceDocked:options.serviceDocked,canUndock:options.canUndock,logError:message=>errors.push(message),
     drones:{requestGroup(s,state,sc,ship,key,kind){orders.push(["launch",key,kind]);return true;}},onBegin:(session,s)=>{orders.push(["begin",s.pveTravel.phase,events.length]);options.onBegin?.(session,s);}});
   function tick(p=pilot1){pve.tick(p.session,p.s,p.session.scene,p.ship,time);}
   function action(name,extra={}){const op=pilot1.s.pveJob;return pve.action(pilot1.session,pilot1.s,op.id,name,{nonce:op.nonce,...extra});}
   return {pve,pilot1,scene,sessions,states,events,orders,errors,weapons,native,rat,pilot,tick,action,advance:n=>time+=n,saveFails:()=>saveError="error"};
 }
-test("PVE locks natively then fires exact bank master once per native cycle",()=>{const f=fixture();f.rat(9);f.tick();assert.deepEqual(f.orders[0],["lock",1,9]);assert.equal(f.orders.filter(o=>o[0]==="fire").length,0);f.pilot1.ship.pendingTargetLocks.clear();f.pilot1.ship.lockedTargets.set(9,{});f.advance(1000);f.tick();assert.deepEqual(f.orders.find(o=>o[0]==="fire").slice(1),[1,1000,{targetID:9,repeat:0}]);f.advance(1000);f.tick();assert.equal(f.orders.filter(o=>o[0]==="fire").length,1);});
+test("PVE locks natively then starts continuous native repeat on exact bank master",()=>{const f=fixture();f.rat(9);f.tick();assert.deepEqual(f.orders[0],["lock",1,9]);assert.equal(f.orders.filter(o=>o[0]==="fire").length,0);f.pilot1.ship.pendingTargetLocks.clear();f.pilot1.ship.lockedTargets.set(9,{});f.advance(1000);f.tick();assert.deepEqual(f.orders.find(o=>o[0]==="fire").slice(1),[1,1000,{targetID:9,repeat:1}]);f.advance(1000);f.tick();assert.equal(f.orders.filter(o=>o[0]==="fire").length,1);});
 test("priority ranks native hull class before HP and remaining health breaks class ties",()=>{const f=fixture();f.rat(9,21,10000);f.rat(10,20,100,{remaining:50});f.rat(11,20,100,{remaining:80});f.tick();assert.equal(f.pilot1.s.pveTargets[0].itemID,11);const w=fixture();w.pilot1.s.pvePriority="weakest";w.rat(9,21,10000);w.rat(10,20,1);w.tick();assert.equal(w.pilot1.s.pveTargets[0].itemID,9);});
 test("focus mode shares live fleet target and spread distributes firing units and pilots",()=>{const f=fixture();f.rat(9);f.rat(10);const other=f.pilot(2);f.tick();f.tick(other);assert.equal(f.pilot1.s.pveTargets[0].itemID,other.s.pveTargets[0].itemID);const spread=fixture();spread.pilot1.s.pveFireMode="spread";const second=spread.pilot(2);second.s.pveFireMode="spread";spread.rat(9);spread.rat(10);spread.tick();spread.tick(second);assert.notEqual(spread.pilot1.s.pveTargets[0].itemID,second.s.pveTargets[0].itemID);});
 test("public native hostile provenance excludes players, neutral NPCs and private rats",()=>{const f=fixture();f.rat(9,20,100,{nativeNpc:false});f.rat(10,1,100,{operatorKind:"neutral",bounty:9000});f.rat(11,20,100,{private:true});f.rat(12,20,100,{grid:"other"});f.tick();assert.equal(f.orders.length,0);assert.equal(f.pilot1.s.pveStatus,"No hostile rats on this belt grid.");});
@@ -191,4 +192,122 @@ test('losing the last escort anchor retains the owned orbit through real combat 
     assert.equal(f.pilot1.s.enabled,true);
     assert.equal(f.pve.allowNavigation(f.pilot1.session,'stop',{}),false);
   }
+});
+
+function anomalyFixture(options={}){
+ const f=fixture(options);f.native.system=()=>({solarSystemName:"Nullsec",solarSystemID:300,securityStatus:-0.5});f.native.anomalyTarget=(sys,id)=>`ABC-${id}`;
+ f.scene.getEntitiesInGridBubble=key=>[...f.scene.entities.values(),...f.scene.dynamicEntities.values()].filter(e=>e.grid===key);
+ f.scene.staticEntitiesByID=f.scene.entities;
+ for(const [id,instance,key,x] of [[701,101,"first",500000],[702,102,"second",900000]]) f.scene.entities.set(id,{itemID:id,dungeonSiteInstanceID:instance,signalTrackerUniverseSeededSite:true,signalTrackerAnomalySite:true,signalTrackerSiteFamily:"combat",position:{x,y:0,z:0},grid:key});
+ f.pilot1.s.pveMode="anomaly";return f;
+}
+function warpAnomaly(f,id,key){const r=f.action("authorizeWarp");assert.equal(r.authorized,true);assert.equal(f.pve.allowNavigation(f.pilot1.session,"warp",{warpType:"scan",scanTargetID:`ABC-${id}`,minRange:0,fleet:false}),true);f.pilot1.ship.grid=key;f.action("poll");assert.equal(f.pilot1.s.pveJob.phase,"engaging");}
+test("nullsec anomaly runner uses scanner warp, excludes foreign targets, waits for new waves and advances once",()=>{
+ const f=anomalyFixture();f.tick();assert.equal(f.pilot1.s.pveJob.phase,"warpAnomaly");assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);
+ warpAnomaly(f,101,"first");f.rat(9,20,100,{grid:"first",dungeonSiteInstanceID:101,dungeonEncounterKey:"wave1"});f.rat(10,20,100,{grid:"first",dungeonSiteInstanceID:102,dungeonEncounterKey:"other"});f.rat(11,20,100,{grid:"first",dungeonSiteInstanceID:101,dungeonEncounterKey:"friendly",isFriendly:true});f.tick();assert.equal(f.pilot1.s.pveTargets[0].itemID,9);
+ f.scene.dynamicEntities.delete(9);f.advance(1000);f.tick();f.advance(19000);f.action("poll");f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);
+ f.rat(12,20,100,{grid:"first",dungeonSiteInstanceID:101,dungeonEncounterKey:"wave2"});f.advance(1000);f.tick();assert.equal(f.pilot1.s.pveTargets[0].itemID,12);f.scene.dynamicEntities.delete(12);f.advance(1000);f.tick();f.advance(20000);f.action("poll");f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);assert.equal(f.pilot1.s.pveJob.phase,"warpAnomaly");warpAnomaly(f,102,"second");f.advance(1000);f.tick();f.advance(20000);f.action("poll");f.tick();assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/No remaining/);
+});
+test("nullsec anomaly runner rejects lowsec and unapproved warp or repeat grant",()=>{
+ const f=anomalyFixture();f.native.system=()=>({securityStatus:0.2});f.tick();assert.equal(f.pilot1.s.enabled,false);
+ const g=anomalyFixture();g.tick();assert.equal(g.action("authorizeWarp").authorized,true);assert.equal(g.pve.allowNavigation(g.pilot1.session,"warp",{warpType:"scan",scanTargetID:"ABC-102",minRange:0}),false);assert.equal(g.pve.allowNavigation(g.pilot1.session,"warp",{warpType:"scan",scanTargetID:"ABC-101",minRange:0}),true);assert.equal(g.action("authorizeWarp").authorized,false);g.advance(15000);assert.equal(g.action("authorizeWarp").authorized,true);assert.equal(g.pve.allowNavigation(g.pilot1.session,"warp",{warpType:"scan",scanTargetID:"ABC-101",minRange:0}),true);g.advance(15000);assert.equal(g.action("authorizeWarp").authorized,false);
+});
+
+test("anomaly idle after final site remains stopped over 24 simulated hours",()=>{const f=anomalyFixture();f.scene.entities.delete(702);f.tick();warpAnomaly(f,101,"first");f.advance(1000);f.tick();f.advance(20000);f.action("poll");f.tick();assert.equal(f.pilot1.s.enabled,false);const count=f.events.length,orders=f.orders.length;for(let i=0;i<86400;i++){f.advance(1000);f.tick();}assert.equal(f.events.length,count);assert.equal(f.orders.length,orders);assert.equal(f.pilot1.s.pveJob,null);});
+
+test('native security field, zero and string-zero scene IDs qualify nullsec',()=>{
+ const f=anomalyFixture();f.native.system=()=>({solarSystemID:300,solarSystemName:'Native nullsec',security:-0.42});
+ f.scene.sceneKind='solarSystem';f.scene.instanceID='0';f.pilot1.session.spaceInstanceID='0';f.pilot1.session._space={instanceID:0};
+ f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);assert.equal(f.action('poll').job.anomalyCompleted,0);
+ warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(20000);f.action('poll');f.tick();assert.equal(f.action('poll').job.anomalyCompleted,1);
+});
+test('security classifier accepts native security and rejects unknown, wormhole, invalid and positive data',()=>{
+ const a=require('../lib/pveAnomalies');
+ for(const security of [-1,-0.5,0,'-0.5','0'])assert.equal(a.nullsec({solarSystemID:30000123,security},30000123),true);
+ for(const security of [0.001,0.5,1,null,undefined,'',' ',false,'invalid',Infinity,-2])assert.equal(a.nullsec({solarSystemID:30000123,security},30000123),false);
+ assert.equal(a.nullsec({solarSystemID:31000001,security:-1},31000001),false);
+ assert.equal(a.nullsec({solarSystemID:30000123,security:-1},30000124),false);
+ assert.equal(a.nullsec({solarSystemID:30000123,security:0.4,securityStatus:-1},30000123),false);
+ assert.equal(a.nullsec({solarSystemID:30000123,securityStatus:-1},30000123),true);
+});
+test('restart within a public anomaly requires exact validated native instance',()=>{
+ const f=anomalyFixture();f.native.scope=()=>({valid:true,scoped:true,hasDungeonScope:true,dungeonInstanceID:102});
+ f.native.validateAnomalyTarget=(session,target)=>target.instanceID===102;
+ f.pilot1.ship.grid='second';f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);assert.equal(f.pilot1.s.pveJob.phase,'engaging');assert.equal(f.pilot1.s.pveTravel,null);
+ const g=anomalyFixture();g.native.scope=f.native.scope;g.native.validateAnomalyTarget=()=>false;g.tick();assert.equal(g.pilot1.s.enabled,false);assert.match(g.pilot1.s.pveStatus,/not a verified public/);
+ const h=anomalyFixture();h.scene.sceneKind='abyssal';h.tick();assert.equal(h.pilot1.s.enabled,false);assert.match(h.pilot1.s.pveStatus,/ordinary solar-system/);
+});
+
+test('PVE combat integration pre-locks multiple targets while retaining focus fire and releasing only owned locks',()=>{
+ const f=fixture();f.pilot1.s.pveLockCount=3;f.scene.getEntityTargetingStats=()=>({effectiveMaxLockedTargets:4,maxTargetRange:10000});f.scene.isTargetLockRangeValid=()=>true;
+ f.pilot1.ship.lockedTargets.set(99,{});f.rat(9);f.rat(10);f.rat(11);f.rat(12);f.tick();
+ assert.equal(f.orders.filter(r=>r[0]==='lock').length,3);assert.equal(f.pilot1.s.pveLocks.size,3);assert.equal(f.pilot1.ship.pendingTargetLocks.size,3);
+ const locked=[...f.pilot1.ship.pendingTargetLocks.keys()];for(const id of locked){f.pilot1.ship.pendingTargetLocks.delete(id);f.pilot1.ship.lockedTargets.set(id,{});}f.advance(1000);f.tick();
+ assert.equal(f.orders.filter(r=>r[0]==='fire').length,1);assert.equal(f.pilot1.s.pveLocks.size,3);assert.equal(f.orders.filter(r=>r[0]==='lock').length,3);
+ f.pve.stop(f.pilot1.session,f.pilot1.s,f.scene,f.pilot1.ship);assert.deepEqual([...f.pilot1.ship.lockedTargets.keys()],[99]);
+});
+test('anomaly mode applies difficulty policy on initial selection and stops rather than selecting excluded sites',()=>{const f=anomalyFixture();f.scene.entities.get(701).signalTrackerSiteLabel='Guristas Haven';f.scene.entities.get(702).signalTrackerSiteLabel='Guristas Rally Point';f.pilot1.s.pveAnomalyPolicy='noHigh';f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);warpAnomaly(f,102,'second');f.advance(1000);f.tick();f.advance(20000);f.action('poll');f.tick();assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/matching the filter/);});
+
+test('continuous weapons do not stop on hostile ranking changes',()=>{const f=fixture();const a=f.rat(9,20,100);f.rat(10,21,100);f.pilot1.ship.lockedTargets.set(9,{});f.tick();assert.equal(f.orders.filter(x=>x[0]==='fire').length,1);f.pilot1.s.pvePriority='weakest';f.advance(1000);f.tick();assert.equal(f.orders.filter(x=>x[0]==='stop').length,0);assert.equal(f.orders.filter(x=>x[0]==='fire').length,1);assert.equal(f.pilot1.ship.activeModuleEffects.get(1000).targetID,a.itemID);});
+test('configured five second wave delay resets on reinforcement',()=>{const f=anomalyFixture();f.pilot1.s.pveWaveWaitSeconds=5;f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(4000);f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);f.rat(9,20,100,{grid:'first',dungeonSiteInstanceID:101,dungeonEncounterKey:'wave'});f.advance(1000);f.tick();f.scene.dynamicEntities.delete(9);f.advance(1000);f.tick();f.advance(4000);f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);f.advance(1000);f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);});
+
+test('anomaly logistics unloads verified new loot, docks, undocks and continues at next scanner site',()=>{
+ let cargo=[],hangar=[],contents=[{itemID:500,typeID:20,quantity:2}];const broker={_boundContexts:new Map(),_buildPlayerSpaceLootSource:()=>({}),_getSpaceContainerScopeAccessError:()=>null,
+ Handle_MultiAdd(){cargo=contents.map(x=>({...x,itemID:501}));contents=[];},Handle_GetCapacity(){return {args:{entries:[['used',90],['capacity',100]]}};},Handle_Add(){hangar=cargo;cargo=[];}};
+ const f=anomalyFixture({loot:{broker:()=>broker,right:()=>true,local:()=>true,contents:()=>contents,cargo:()=>cargo,hangar:()=>hangar,type:()=>({categoryID:7,basePrice:100})}});
+ const {s,session,ship}=f.pilot1;Object.assign(s,{pveLoot:true,pveAutoUnload:true,pveUnloadThreshold:80,pveWaveWaitSeconds:5,stationID:800});f.scene.entities.set(800,{itemID:800,kind:'station',grid:'station',position:{x:1000000,y:0,z:0}});f.scene.getEntitySurfaceDistance=()=>100;f.tick();warpAnomaly(f,101,'first');f.scene.dynamicEntities.set(900,{itemID:900,kind:'wreck',grid:'first',dungeonSiteInstanceID:101});f.advance(1000);f.tick();f.advance(5000);f.tick();assert.equal(cargo.length,1);f.advance(5000);f.tick();assert.equal(s.pveJob.phase,'returning');assert.equal(f.action('authorizeWarp').authorized,true);assert.equal(f.pve.allowNavigation(session,'warp',{warpType:'item',targetID:800,minRange:0,fleet:false}),true);f.advance(5000);assert.equal(f.action('authorizeDock').authorized,true);assert.equal(f.pve.allowNavigation(session,'dock',{targetID:800}),true);session.stationID=800;f.advance(1000);f.tick();assert.equal(s.pveJob.phase,'undocking');assert.equal(hangar.length,1);assert.equal(broker._boundContexts.size,0);assert.equal(f.action('authorizeUndock').authorized,true);delete session.stationID;ship.grid='station';f.advance(1000);f.tick();f.advance(3000);f.tick();assert.equal(s.pveJob.phase,'warpAnomaly');assert.equal(s.pveJob.anomaly.instanceID,102);
+});
+function recoveryFixture({resume=false,restock=resume,serviceDocked=undefined,reason='supplies',supply=()=>({known:true,ready:false,pending:false,restocked:false})}={}){
+ const f=anomalyFixture({supplyState:supply,serviceDocked});const {s,session,ship}=f.pilot1;
+ f.native.validateAnomalyTarget=()=>true;
+ Object.assign(s,{pveSupplyRetreat:reason==='supplies',pveCapRetreat:reason==='capacitor',pveRecoveryResume:resume,stationID:800,pveCapReserve:25,pveAmmoTargets:restock?{2:10}:{}});
+ ship.capacitorCapacity=100;ship.capacitorChargeRatio=.1;
+ f.scene.entities.set(800,{itemID:800,kind:'station',grid:'station',position:{x:1000000,y:0,z:0}});
+ f.tick();warpAnomaly(f,101,'first');f.rat(9,20,100,{grid:'first',dungeonSiteInstanceID:101,dungeonEncounterKey:'wave'});
+ return f;
+}
+function runRecovery(f){f.tick();for(let i=0;i<4;i++){f.advance(5000);f.tick();}assert.equal(f.pilot1.s.pveJob.phase,'returning');assert.equal(f.pilot1.s.pveJob.visited.size,0);}
+function dockRecovery(f){const {session}=f.pilot1;assert.equal(f.action('authorizeWarp').authorized,true);assert.equal(f.pve.allowNavigation(session,'warp',{warpType:'item',targetID:800,minRange:0,fleet:false}),true);f.advance(5000);assert.equal(f.action('authorizeDock').authorized,true);assert.equal(f.pve.allowNavigation(session,'dock',{targetID:800}),true);session.stationID=800;f.advance(1000);f.tick();}
+test('Phase 1 supply retreat is delayed, native station-scoped and stays docked by default',()=>{const f=recoveryFixture();runRecovery(f);dockRecovery(f);assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/docked safely/);assert.equal(f.pilot1.s.pveJob,null);});
+test('Phase 1 low capacitor retreat never auto-resumes',()=>{const f=recoveryFixture({resume:true,reason:'capacitor'});runRecovery(f);dockRecovery(f);assert.equal(f.pilot1.s.enabled,false);});
+test('Phase 1 only confirmed restock permits same-site resume, with repeat-trip limit',()=>{let confirmed=false;const f=recoveryFixture({resume:true,supply:()=>({known:true,ready:confirmed,pending:false,restocked:confirmed})});runRecovery(f);dockRecovery(f);assert.equal(f.action('authorizeUndock').authorized,false);confirmed=true;f.advance(10000);f.action('poll');f.tick();assert.equal(f.pilot1.s.pveJob.phase,'undocking');confirmed=false;assert.equal(f.action('authorizeUndock').authorized,false);confirmed=true;f.advance(5000);f.action('poll');assert.equal(f.action('authorizeUndock').authorized,true);delete f.pilot1.session.stationID;f.pilot1.ship.grid='station';f.advance(1000);f.tick();f.advance(3000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'warpAnomaly');assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);warpAnomaly(f,101,'first');confirmed=false;f.advance(1000);f.tick();for(let i=0;i<4;i++){f.advance(5000);f.tick();}assert.equal(f.pilot1.s.pveJob.phase,'returning');assert.equal(f.pilot1.s.pveJob.logistics.final,true);dockRecovery(f);assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/recovery limit/i);});
+test('Phase 1 unconfirmed receipt stays docked even with resume enabled',()=>{let fault=null;const f=recoveryFixture({resume:true,supply:()=>({known:true,ready:false,pending:false,restocked:false,fault})});runRecovery(f);fault='receipt';dockRecovery(f);assert.equal(f.pilot1.s.enabled,false);});
+test('Phase 1 EWAR metadata prioritizes verified hostiles only and retains existing weapon cycles',()=>{const f=fixture();f.pilot1.s.pveEwarPriority=true;const old=f.native.type;f.native.type=id=>id===23?{groupName:'Asteroid Guristas Frigate',name:'Warp Scrambling Frigate'}:old(id);f.rat(9,20);f.rat(10,23);f.rat(11,23,100,{nativeNpc:false});f.tick();assert.equal(f.pilot1.s.pveTargets[0].itemID,10);f.pilot1.ship.pendingTargetLocks.clear();f.pilot1.ship.lockedTargets.set(10,{});f.advance(1000);f.tick();f.rat(12,23);f.advance(1000);f.tick();assert.equal(f.orders.filter(x=>x[0]==='fire').length,1);});
+test('Phase 1 docked polls run bounded resupply even without scene ticks and can finish without auto-resume',()=>{let confirmed=false,calls=0;const f=recoveryFixture({restock:true,supply:()=>({known:true,ready:confirmed,pending:false,restocked:confirmed}),serviceDocked:()=>{calls++;if(calls===2)confirmed=true;}});runRecovery(f);dockRecovery(f);assert.equal(calls,1);for(let i=0;i<5;i++)f.action('poll');assert.equal(calls,1);f.advance(5000);f.action('poll');assert.equal(calls,2);assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/restocked/);});
+
+test('Phase 2 occupancy skips another player on a candidate grid but not NPCs',()=>{
+ const f=anomalyFixture();f.pilot1.s.pveAvoidOccupied=true;
+ f.rat(9,20,100,{grid:'first',nativeNpc:false});f.rat(10,20,100,{grid:'second'});
+ f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);
+});
+test('Phase 2 occupancy revalidates an issued warp grant before use',()=>{
+ const f=anomalyFixture();f.pilot1.s.pveAvoidOccupied=true;f.tick();assert.equal(f.action('authorizeWarp').authorized,true);
+ f.rat(9,20,100,{grid:'first',nativeNpc:false});assert.equal(f.pve.allowNavigation(f.pilot1.session,'warp',{warpType:'scan',scanTargetID:'ABC-101',minRange:0,fleet:false}),false);
+});
+test('Phase 2 reservation separates pilots and releases on stop',()=>{
+ const f=anomalyFixture();const second=f.pilot(2);second.s.pveMode='anomaly';second.s.pveReserveAnomaly=true;f.pilot1.s.pveReserveAnomaly=true;
+ f.tick();f.tick(second);assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,101);assert.equal(second.s.pveJob.anomaly.instanceID,102);
+ f.pve.stop(f.pilot1.session,f.pilot1.s,f.scene,f.pilot1.ship);const third=f.pilot(3);third.s.pveMode='anomaly';third.s.pveReserveAnomaly=true;f.tick(third);assert.equal(third.s.pveJob.anomaly.instanceID,101);
+});
+test('Phase 2 higher-tier selection and high-only filter',()=>{
+ for(const mode of ['higher','highOnly']){const f=anomalyFixture();f.scene.entities.get(701).signalTrackerSiteLabel='Guristas Rally Point';f.scene.entities.get(702).signalTrackerSiteLabel='Guristas Haven';f.pilot1.s.pveAnomalyPolicy=mode;f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);}
+});
+test('Phase 2 strict completion requires native confirmation before counting and advancing',()=>{
+ const f=anomalyFixture();let complete=false,reads=0;f.native.anomalyCompleted=()=>{reads++;return complete;};Object.assign(f.pilot1.s,{pveRequireNativeCompletion:true,pveWaveWaitSeconds:5});f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(5000);f.tick();assert.equal(f.pilot1.s.pveJob.visited.size,0);assert.equal(reads,1);f.advance(1000);f.tick();assert.equal(reads,1);complete=true;f.advance(4000);f.tick();assert.equal(f.pilot1.s.pveJob.visited.size,1);assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);
+});
+test('Phase 2 strict completion times out safely when no native result exists',()=>{
+ const f=anomalyFixture();Object.assign(f.pilot1.s,{pveRequireNativeCompletion:true,pveWaveWaitSeconds:5});f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(5000);f.tick();for(let i=0;i<6;i++){f.advance(30000);f.action('poll');f.tick();}assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/completion not confirmed/);
+});
+test('Phase 2 wait rescans at bounded cadence and selects only new instance IDs',()=>{
+ const f=anomalyFixture();f.scene.entities.delete(702);Object.assign(f.pilot1.s,{pveAnomalyWaitSeconds:60,pveWaveWaitSeconds:5});f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(5000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'waitAnomaly');assert.equal(f.action('authorizeWarp').authorized,false);
+ f.advance(14000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'waitAnomaly');f.scene.entities.set(702,{...f.scene.entities.get(701),itemID:702,dungeonSiteInstanceID:102,grid:'second'});f.advance(1000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'warpAnomaly');assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);
+});
+test('Phase 2 wait stops at deadline without repeating completed instance',()=>{
+ const f=anomalyFixture();f.scene.entities.delete(702);Object.assign(f.pilot1.s,{pveAnomalyWaitSeconds:30,pveWaveWaitSeconds:5});f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(5000);f.tick();f.advance(15000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'waitAnomaly');f.advance(15000);f.tick();assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/wait limit reached/);
+});
+test('Phase 2 literal allow and deny filters combine with difficulty policy',()=>{
+ const f=anomalyFixture();f.scene.entities.get(701).signalTrackerSiteLabel='Guristas Rally Point';f.scene.entities.get(702).signalTrackerSiteLabel='Guristas Haven';Object.assign(f.pilot1.s,{pveAnomalyAllowNames:'GURISTAS',pveAnomalyDenyNames:'rally'});f.tick();assert.equal(f.pilot1.s.pveJob.anomaly.instanceID,102);
+});
+test('Phase 2 wait pauses on a returning hostile wave instead of fighting while idle',()=>{
+ const f=anomalyFixture();f.scene.entities.delete(702);Object.assign(f.pilot1.s,{pveAnomalyWaitSeconds:60,pveWaveWaitSeconds:5});f.tick();warpAnomaly(f,101,'first');f.advance(1000);f.tick();f.advance(5000);f.tick();assert.equal(f.pilot1.s.pveJob.phase,'waitAnomaly');f.rat(9,20,100,{grid:'first',dungeonSiteInstanceID:101,dungeonEncounterKey:'wave'});f.advance(2000);f.tick();assert.equal(f.pilot1.s.enabled,false);assert.match(f.pilot1.s.pveStatus,/Hostiles returned/);
 });

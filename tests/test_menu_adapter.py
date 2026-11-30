@@ -56,22 +56,22 @@ class MenuTests(unittest.TestCase):
 
     def test_unready_login_mode_does_not_use_legacy_hooks(self):
         menu, calls, _, _, _ = self.load(ready=False)
-        self.assertFalse(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
+        self.assertTrue(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
 
     def test_unqualified_mode_does_not_use_existing_legacy_handler(self):
         menu, calls, _, _, _ = self.load(mode='unknown')
-        self.assertFalse(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
+        self.assertTrue(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
 
     def test_legacy_requires_character_and_both_owned_hooks(self):
         for options in ({'charid': None}, {'hooks': False}, {'service_failure': True}):
             with self.subTest(options=options):
                 menu, calls, _, _, _ = self.load(mode='legacy', **options)
-                self.assertFalse(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
+                self.assertEqual(menu['available'](), options.get('charid', 42) is not None); menu['open_window'](); self.assertEqual(calls, [])
 
     def test_missing_legacy_callable_refuses_open(self):
         menu, calls, _, commands, _ = self.load(mode='legacy')
         commands.OnAutoMiningOpen = None
-        self.assertFalse(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
+        self.assertTrue(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
 
     def test_legacy_services_can_come_from_the_entry_namespace(self):
         menu, calls, state, _, _ = self.load(mode='legacy')
@@ -95,6 +95,35 @@ class MenuTests(unittest.TestCase):
         menu, calls, state, _, _ = self.load(mode='legacy')
         self.assertTrue(menu['available']()); state.session.charid = None
         self.assertFalse(menu['available']()); menu['open_window'](); self.assertEqual(calls, [])
+
+    def test_missing_owner_keeps_entry_visible_and_shows_notice(self):
+        menu, calls, _, _, _ = self.load()
+        menu['_notice'] = lambda text: calls.append(text)
+        self.assertTrue(menu['available']()); menu['open_window']()
+        self.assertIn('not ready', calls[0])
+
+    def test_pending_owner_routes_click_to_recovery(self):
+        menu, calls, state, _, _ = self.load(ready=False)
+        state._evejs_automining_login_v1.request_open = lambda: calls.append('retry') or True
+        menu['_notice'] = lambda text: calls.append(text)
+        menu['open_window']()
+        self.assertEqual(calls[0], 'retry'); self.assertIn('connecting', calls[1])
+
+    def test_ready_owner_is_not_hidden_by_missing_adapter_session(self):
+        menu, calls, state, _, _ = self.load(ready=True)
+        del state.session
+        self.assertTrue(menu['available']())
+        menu['open_window']()
+        self.assertEqual(calls, ['login-open'])
+
+    def test_shared_menu_session_takes_precedence_over_stale_namespace(self):
+        menu, calls, state, _, _ = self.load()
+        menu['session'] = types.SimpleNamespace(charid=None)
+        state.session.charid = None
+        menu['mods'].session = types.SimpleNamespace(charid=42)
+        self.assertTrue(menu['available']())
+        menu['mods'].session.charid = None
+        self.assertFalse(menu['available']())
 
     def test_cleanup_closes_registration_only(self):
         menu, calls, _, _, _ = self.load(mode='legacy')

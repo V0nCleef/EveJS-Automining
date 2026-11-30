@@ -19,6 +19,7 @@ class _AutoMiningTransport(object):
         self.cleaned = False
         self.stage = None
         self.approachIssued = False
+        self.docking = None
 
     def valid(self):
         return (not self.cancelled and _am_transport_job is self and session.charid == self.character and
@@ -170,9 +171,15 @@ class _AutoMiningTransport(object):
                     _am_blue.pyos.synchro.SleepWallclock(1000)
                     continue
                 miner = job.get('miner') or {}
-                station = (job.get('station') or {}).get('stationID')
+                destination = job.get('station') or {}
+                station = destination.get('stationID')
+                localDock = None
+                if phase == 'outbound' and destination.get('systemID'):
+                    if self.docking is None:
+                        self.docking = _AutoMiningDockRetry()
+                    localDock = self.docking.local_target(destination)
                 if self.ownedRoute is not None:
-                    arrived = (self.routeArrived or phase == 'routePickup' and
+                    arrived = (self.routeArrived or localDock is not None or phase == 'routePickup' and
                         not _am_docked_location_id() and getattr(session, 'solarsystemid', None) == miner.get('systemID') or
                         phase in ('outbound', 'unloading') and _am_docked_location_id() == station)
                     self.check_route(arrived, self.stage == phase and phase in ('routePickup', 'outbound'))
@@ -181,7 +188,7 @@ class _AutoMiningTransport(object):
                     if phase == 'routePickup':
                         if getattr(session, 'solarsystemid', None) != miner['systemID']:
                             self.set_route(miner['systemID'])
-                    elif phase == 'outbound':
+                    elif phase == 'outbound' and localDock is None:
                         self.set_route(station)
                     elif phase == 'undocking':
                         current = self.request().get('job') or {}
@@ -192,6 +199,9 @@ class _AutoMiningTransport(object):
                     elif phase in ('warpPickup', 'approachPickup', 'loading', 'unloading'):
                         self.routeArrived = True
                         self.stop_owned_autopilot()
+                if localDock is not None:
+                    self.stop_owned_autopilot()
+                    self.docking.dock(self, destination, localDock)
                 if phase == 'warpPickup':
                     self.warp_subject(job)
                     authorized = self.authorize('authorizeWarp', 'warpPickup', 'warp')

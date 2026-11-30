@@ -142,8 +142,11 @@ class _AutoMiningPVE(object):
         if autopilot.GetState():
             raise RuntimeError('Autopilot is already in use. PVE paused.')
         if job:
-            system = (job['home']['systemID'] if job['phase'] == 'returning' else job['anchor']['systemID']) if job.get('deployment') else job['belt']['systemID']
-            selected = _am_pve_preview_path(_am_pve_system(), system)
+            mission = job.get('mission')
+            target = job['home'] if job['phase'] == 'returning' else job['anchor'] if job.get('deployment') else mission or job['belt']
+            system = target['systemID']
+            limit = mission['maxJumps'] + 1 if mission else 201
+            selected = _am_pve_preview_path(_am_pve_system(), system, limit)
             view = self.request('authorizeRoute', dict(systems=selected))
             current = view.get('job') or {}
             route = current.get('route') or {}
@@ -250,7 +253,7 @@ class _AutoMiningPVE(object):
                     return
                 phase, belt = job['phase'], job.get('belt')
                 deployment = job.get('deployment') is True
-                target = (job.get('home') if phase in ('returning', 'docked') else job.get('anchor')) if deployment else belt
+                target = job.get('home') if phase in ('returning', 'docked', 'turningIn') else job.get('anchor') if deployment else job.get('mission') or belt
                 destination = (target.get('stationID') if phase in ('returning', 'docked') else target.get('systemID')) if target else None
                 targetSystem = target.get('systemID') if target else None
                 routeTarget = targetSystem if phase == 'returning' else destination
@@ -267,20 +270,20 @@ class _AutoMiningPVE(object):
                     _am_blue.pyos.synchro.SleepWallclock(1000)
                     continue
                 if self.ownedRoute is not None:
-                    self.arrived = phase in ('warpBelt', 'warpFleet', 'engaging') or _am_pve_system() == targetSystem
+                    self.arrived = phase in ('warpBelt', 'warpFleet', 'warpMission', 'engaging') or _am_pve_system() == targetSystem
                     if not self.route_owned():
                         raise RuntimeError('Route changed manually. PVE cancelled.')
-                    if self.autoOwned and phase in ('routeBelt', 'routeFleet', 'returning') and not self.arrived and not sm.GetService('autoPilot').GetState():
+                    if self.autoOwned and phase in ('routeBelt', 'routeFleet', 'routeMission', 'returning') and not self.arrived and not sm.GetService('autoPilot').GetState():
                         raise RuntimeError('Autopilot was stopped. PVE cancelled.')
                     if (self.approvedPath is not None and self.routeDestination == (routeTarget, targetSystem) and
-                            phase in ('routeBelt', 'routeFleet', 'returning') and not self.arrived):
+                            phase in ('routeBelt', 'routeFleet', 'routeMission', 'returning') and not self.arrived):
                         self.check_selected_path()
                 if phase != self.stage:
                     self.stage = phase
                     self.undockIssued = False
-                    if phase != 'engaging':
+                    if phase not in ('engaging', 'waitAnomaly'):
                         self.orbit = None
-                    if phase in ('warpBelt', 'warpFleet', 'engaging', 'docked'):
+                    if phase in ('warpBelt', 'warpFleet', 'warpMission', 'engaging', 'docked'):
                         self.arrived = True
                         self.cleanup_route()
                 if phase in ('undocking', 'returning') and _am_docked_location_id() and not self.undockIssued:
@@ -288,7 +291,7 @@ class _AutoMiningPVE(object):
                     if authorized and _am_docked_location_id():
                         self.undockIssued = True
                         sm.GetService('undocking').ExitDockableLocation()
-                if phase in ('routeBelt', 'routeFleet', 'returning') and not _am_docked_location_id():
+                if phase in ('routeBelt', 'routeFleet', 'routeMission', 'returning') and not _am_docked_location_id():
                     if _am_pve_system() == targetSystem:
                         self.cleanup_route()
                         if phase == 'returning':
@@ -304,6 +307,14 @@ class _AutoMiningPVE(object):
                     if authorized:
                         sm.GetService('michelle').CmdWarpToStuff('item', authorized['belt']['beltID'], minRange=0, fleet=False)
                         self.request('warped')
+                elif phase == 'warpAnomaly':
+                    authorized = self.authorize('authorizeWarp', 'warpAnomaly', 'warp')
+                    if authorized:
+                        target = authorized.get('anomaly') or {}
+                        if target.get('systemID') != _am_pve_system() or not target.get('targetID'):
+                            raise RuntimeError('PVE job changed.')
+                        sm.GetService('michelle').CmdWarpToStuff('scan', str(target['targetID']), minRange=0, fleet=False)
+                        self.request('warped')
                 elif phase == 'warpFleet':
                     authorized = self.authorize('authorizeWarp', 'warpFleet', 'authorizeWarp')
                     if authorized:
@@ -312,6 +323,8 @@ class _AutoMiningPVE(object):
                             raise RuntimeError('PVE job changed.')
                         sm.GetService('michelle').CmdWarpToStuff('char', anchor['characterID'], minRange=0, fleet=False)
                         self.request('warped')
+                elif phase == 'waitAnomaly':
+                    self.stop_orbit(job)
                 elif phase == 'engaging':
                     orbit = (job.get('targetID'), job.get('orbitRange'))
                     if self.orbit and not orbit[0]:

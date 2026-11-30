@@ -2,8 +2,8 @@
   "schemaVersion": 3,
   "id": "automining",
   "displayName": "AutoMining",
-  "version": "1.2.35",
-  "description": "Mining, hauling, boosting and PVE jobs with Fleet Command, temporary mining orders, equipment timers, fleet ore handling and pilot/fleet statistics.",
+  "version": "1.2.32-miningsp.28",
+  "description": "Mining, hauling, boosting and PVE jobs with Fleet Command, temporary mining orders, equipment timers, fleet ore handling and pilot/fleet statistics. Compatibility build: recognizes the exact EveJS Mining SP Rewards 1.0.0 laser hook without allowing unknown miningRuntime changes. Fix: suppress optional client-preparation enrollment for unofficial manual-update builds without a GitHub update source. Low-allocation target planning and idle-session tick handling. Detects accepted Security combat missions on EveJS 261115.2. Suppresses redundant preference writes during movement and compacts unused default pilot records. Includes configurable RAM batching for AutoMining saves. Reviewed 261125.3 source, 60-second minimum routine checkpoints, bounded type cache and simulation error rate limiting. Reviewed for EveJS 261126.2. Optional approach propulsion and combat wreck looting. Both default off. Adds current-system nullsec combat anomaly runner, 20-second quiet wave wait, bounded native scan warp and PvE grid caches. Restores Mods menu visibility with bounded click-to-reconnect and login diagnostics. Corrects native solar-system security lookup, supports verified public anomaly resume, adds site count and menu registration diagnostics. Adds safe lower-tier anomaly filters, optional local tank automation, and bounded native multi-target pre-locking. Maintains native repeating approach propulsion until the requested distance or approach cancellation, with post-arrival hysteresis. Adds capacitor-aware propulsion, progress-based retries, configurable belt revisit and range hysteresis, idle HUD throttling and tank cleanup retries. Requests native repeating mining high-slot cycles, reuses established/pending locks, revalidates active targets and avoids duplicate accepted stop requests. Adds manual miner pause, bounded activation retry cooldown and a no-filter fast path. Retries refused Stop requests, cleans up deferred owned locks, reuses fitting snapshots during activation cooldown and exposes retry and manual-stop settings. Adds opt-in combat sustainment, native raw-DPS fallback ammunition ranking, identifiable electronic warfare priority, bounded same-system anomaly recovery and verified ammunition restock resume. Adds optional occupancy avoidance, same-process site reservations, native completion verification and bounded respawn waiting; two higher-tier policies.",
   "kind": "loader",
   "supportedBackends": [
     "native",
@@ -37,13 +37,6 @@
       "recover"
     ]
   },
-  "updates": {
-    "provider": "github",
-    "repository": "V0nCleef/EveJS-Automining",
-    "asset": "AutoMining-{version}.zip",
-    "channel": "stable",
-    "tagPrefix": "v"
-  },
   "settings": {
     "schemaVersion": 1,
     "files": [
@@ -51,6 +44,12 @@
         "id": "prefs",
         "base": "profile",
         "path": "preferences.json",
+        "format": "json"
+      },
+      {
+        "id": "saveOptions",
+        "base": "evejs",
+        "path": "config/automining-server.json",
         "format": "json"
       }
     ],
@@ -170,6 +169,381 @@
         "file": "prefs",
         "key": [
           "compress"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "saveIntervalSeconds",
+        "label": "RAM save interval (seconds)",
+        "group": "Disk writes",
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 600,
+        "default": 60,
+        "description": "Batch routine state from the first pending change (60\u2013600 seconds). Safety checkpoints and clean shutdown may save sooner.",
+        "file": "saveOptions",
+        "key": [
+          "saveIntervalSeconds"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "batchPreferenceEdits",
+        "label": "Batch routine preference edits",
+        "group": "Disk writes",
+        "type": "boolean",
+        "default": true,
+        "description": "Use the RAM save interval for ordinary settings such as ore filters. Start, Stop and trip safety checkpoints still save immediately.",
+        "file": "saveOptions",
+        "key": [
+          "batchPreferenceEdits"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "autoPropulsion",
+        "label": "Automatic approach propulsion (all jobs)",
+        "type": "choice",
+        "default": "off",
+        "file": "prefs",
+        "key": [
+          "autoPropulsion"
+        ],
+        "restart": "client",
+        "choices": [
+          {
+            "value": "off",
+            "label": "Off"
+          },
+          {
+            "value": "auto",
+            "label": "Automatic (prefer Afterburner)"
+          },
+          {
+            "value": "ab",
+            "label": "Afterburner only"
+          },
+          {
+            "value": "mwd",
+            "label": "Microwarpdrive only"
+          }
+        ],
+        "description": "Repeats native propulsion cycles until the local approach reaches its requested range or is interrupted. Native capacitor and module checks still apply."
+      },
+      {
+        "id": "pveLoot",
+        "label": "Collect wreck loot after combat / missions",
+        "type": "boolean",
+        "default": false,
+        "file": "prefs",
+        "key": [
+          "pveLoot"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "propulsionReserve",
+        "label": "Travel capacitor reserve (%)",
+        "group": "Travel reliability",
+        "type": "integer",
+        "default": 25,
+        "minimum": 0,
+        "maximum": 50,
+        "step": 1,
+        "description": "Pause owned propulsion at this capacitor percentage; 0 disables reserve.",
+        "file": "saveOptions",
+        "key": [
+          "propulsionReserve"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "propulsionResume",
+        "label": "Travel capacitor resume (%)",
+        "group": "Travel reliability",
+        "type": "integer",
+        "default": 45,
+        "minimum": 5,
+        "maximum": 100,
+        "step": 1,
+        "description": "Resume after capacitor recovers; at least 5 percentage points above reserve.",
+        "file": "saveOptions",
+        "key": [
+          "propulsionResume"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "propulsionRestartMargin",
+        "label": "Travel restart margin (m)",
+        "group": "Travel reliability",
+        "type": "integer",
+        "default": 500,
+        "minimum": 100,
+        "maximum": 2000,
+        "step": 1,
+        "description": "After arrival, restart only outside this margin.",
+        "file": "saveOptions",
+        "key": [
+          "propulsionRestartMargin"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "beltRevisitSeconds",
+        "label": "Empty belt revisit (seconds)",
+        "group": "Travel reliability",
+        "type": "integer",
+        "default": 180,
+        "minimum": 30,
+        "maximum": 3600,
+        "step": 1,
+        "description": "Cooldown before revisiting searched belts.",
+        "file": "saveOptions",
+        "key": [
+          "beltRevisitSeconds"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "propulsionRecovery",
+        "label": "Recover propulsion retry budget",
+        "group": "Travel reliability",
+        "type": "boolean",
+        "default": true,
+        "description": "Renew limited retries only after forward progress or capacitor recovery.",
+        "file": "saveOptions",
+        "key": [
+          "propulsionRecovery"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "stuckRecovery",
+        "label": "Recover stalled mining approach",
+        "group": "Travel reliability",
+        "type": "boolean",
+        "default": true,
+        "description": "Retry owned asteroid navigation up to twice after 30 seconds without progress.",
+        "file": "saveOptions",
+        "key": [
+          "stuckRecovery"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "respectManualMiningStop",
+        "label": "Respect manual mining laser deactivation",
+        "group": "Mining reliability",
+        "type": "boolean",
+        "default": true,
+        "description": "A manually stopped mining high slot stays paused until Start / Resume. Other modules keep working.",
+        "file": "saveOptions",
+        "key": [
+          "respectManualMiningStop"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "miningRetryMaxSeconds",
+        "label": "Maximum mining activation retry cooldown (seconds)",
+        "group": "Mining reliability",
+        "type": "integer",
+        "default": 30,
+        "minimum": 5,
+        "maximum": 30,
+        "step": 1,
+        "description": "Rejected native module activation retries back off from 2 seconds up to this limit. Native cycle timing is unchanged.",
+        "file": "saveOptions",
+        "key": [
+          "miningRetryMaxSeconds"
+        ],
+        "restart": "game_server"
+      },
+      {
+        "id": "pveEwarPriority",
+        "label": "Prioritize identifiable electronic warfare NPCs",
+        "type": "boolean",
+        "default": false,
+        "description": "Recognizes explicit electronic warfare labels in native type metadata; not a live EWAR effect detector. Does not interrupt a valid active weapon cycle.",
+        "file": "prefs",
+        "key": [
+          "pveEwarPriority"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveSmartAmmo",
+        "label": "Prefer higher damage fallback ammo when empty",
+        "type": "boolean",
+        "default": false,
+        "description": "Requires Choose compatible cargo ammo when empty in the in-game HUD. Only ranks fallback compatible ammunition using raw native DPS; does not switch loaded banks or assume NPC resistances.",
+        "file": "prefs",
+        "key": [
+          "pveSmartAmmo"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveSupplyRetreat",
+        "label": "Return to station on sustained combat supply failure",
+        "type": "boolean",
+        "default": false,
+        "description": "Public nullsec anomalies only; use a selected same-system NPC station. Waits 20 seconds of sustained inability to fight, then returns for recovery.",
+        "file": "prefs",
+        "key": [
+          "pveSupplyRetreat"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveCapRetreat",
+        "label": "Return to station on sustained low capacitor",
+        "type": "boolean",
+        "default": false,
+        "description": "Public nullsec anomalies only; uses the in-game reserve capacitor percentage. Stops docked; manual restart required.",
+        "file": "prefs",
+        "key": [
+          "pveCapRetreat"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveRecoveryResume",
+        "label": "Resume anomaly after confirmed ammunition restock",
+        "type": "boolean",
+        "default": false,
+        "description": "Requires supply retreat, station ammo restock and configured cargo targets. Resume the same verified anomaly only after confirmed ammunition stock; never auto-resume low-capacitor or Defense retreats.",
+        "file": "prefs",
+        "key": [
+          "pveRecoveryResume"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveAvoidOccupied",
+        "label": "Avoid occupied combat anomaly grids",
+        "type": "boolean",
+        "default": false,
+        "description": "Skip sites with another non-NPC ship on the live grid.",
+        "file": "prefs",
+        "key": [
+          "pveAvoidOccupied"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveReserveAnomaly",
+        "label": "Reserve anomaly for this AutoMining pilot",
+        "type": "boolean",
+        "default": false,
+        "description": "Coordinate same-process pilots with expiring RAM-only reservations.",
+        "file": "prefs",
+        "key": [
+          "pveReserveAnomaly"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveRequireNativeCompletion",
+        "label": "Require native anomaly completion confirmation",
+        "type": "boolean",
+        "default": false,
+        "description": "Experimental strict mode: pause if native completion is not confirmed after three minutes.",
+        "file": "prefs",
+        "key": [
+          "pveRequireNativeCompletion"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveAnomalyWaitSeconds",
+        "label": "New anomaly wait (seconds; 0 = stop)",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 600,
+        "description": "After a completed site, check every 15 seconds for new unvisited instances. Zero retains legacy stop behavior.",
+        "file": "prefs",
+        "key": [
+          "pveAnomalyWaitSeconds"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveAnomalyPolicy",
+        "label": "Anomaly difficulty",
+        "type": "choice",
+        "default": "noHigh",
+        "choices": [
+          {
+            "value": "noHigh",
+            "label": "Lower tiers, skip Havens/Sanctums/Hordes"
+          },
+          {
+            "value": "minor",
+            "label": "Minor sites only"
+          },
+          {
+            "value": "lower",
+            "label": "Lower tiers first (all sites)"
+          },
+          {
+            "value": "nearest",
+            "label": "Nearest site (all tiers)"
+          },
+          {
+            "value": "higher",
+            "label": "Higher tiers first (all sites)"
+          },
+          {
+            "value": "highOnly",
+            "label": "High tiers only"
+          }
+        ],
+        "file": "prefs",
+        "key": [
+          "pveAnomalyPolicy"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveAnomalyAllowNames",
+        "label": "Include site names (comma-separated; empty = all)",
+        "type": "string",
+        "default": "",
+        "maxLength": 256,
+        "description": "Case-insensitive literal substring match against native site labels. Commas separate terms; exclusions override inclusions.",
+        "file": "prefs",
+        "key": [
+          "pveAnomalyAllowNames"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveAnomalyDenyNames",
+        "label": "Exclude site names (comma-separated)",
+        "type": "string",
+        "default": "",
+        "maxLength": 256,
+        "description": "Case-insensitive literal substring match against native site labels. Commas separate terms; exclusions override inclusions.",
+        "file": "prefs",
+        "key": [
+          "pveAnomalyDenyNames"
+        ],
+        "restart": "client"
+      },
+      {
+        "id": "pveMissionChainLimit",
+        "label": "Additional accepted missions (0 = stop)",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 10,
+        "description": "Opt-in: after automatic turn-in, run at most this many additional already accepted combat missions, only if exactly one eligible mission is available at the same station. No mission offers are requested or accepted.",
+        "file": "prefs",
+        "key": [
+          "pveMissionChainLimit"
         ],
         "restart": "client"
       }

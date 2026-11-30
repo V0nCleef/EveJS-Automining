@@ -61,7 +61,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn(('warp',('char',2),dict(minRange=0,fleet=False)),f.events)
         g=deployment('warpFleet');g.session.solarsystemid=301;g.job['anchor']['characterID']=True;g.worker.run();self.assertFalse(any(e[0]=='warp' for e in g.events))
         tree=ast.parse(SOURCE);self.assertFalse(any(isinstance(n,ast.ImportFrom) and n.module=='__future__' and any(a.name=='unicode_literals' for a in n.names) for n in tree.body))
-        calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='CmdWarpToStuff'];self.assertTrue(all(isinstance(n.args[0],ast.Constant) and n.args[0].value in ('item','char') for n in calls))
+        calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='CmdWarpToStuff'];self.assertTrue(all(isinstance(n.args[0],ast.Constant) and n.args[0].value in ('item','char','scan') for n in calls))
     def test_return_home_uses_explicit_current_grants_and_native_session_dock_call(self):
         f=deployment('returning');f.job['home']=dict(stationID=600,systemID=300)
         f.InWarp=lambda:False;f.GetBallpark=lambda:NS(GetBall=lambda id:None)

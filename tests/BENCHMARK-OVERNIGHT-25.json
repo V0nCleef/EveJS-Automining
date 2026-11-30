@@ -1,0 +1,92 @@
+{
+  "node": "v22.16.0",
+  "notes": "Synthetic scene/native-cycle adapter; not live EVEJS, no real inventory rewards or disk activity. Heap deltas noisy; simulated seconds are not elapsed wall-clock time.",
+  "healthy": {
+    "pilots": 20,
+    "seconds": 1800,
+    "runs": 5,
+    "baseline": {
+      "activationRequests": 60,
+      "rejectedActivations": 0,
+      "lockRequests": 60,
+      "completedCycles": 1800,
+      "healthyCycles": 1200,
+      "discoveries": 20,
+      "moduleSnapshots": 7240,
+      "deactivationRequests": 0,
+      "cpuMs": 181.029,
+      "retainedHeapDeltaBytes": 228440
+    },
+    "updated": {
+      "activationRequests": 60,
+      "rejectedActivations": 0,
+      "lockRequests": 60,
+      "completedCycles": 1800,
+      "healthyCycles": 1200,
+      "discoveries": 20,
+      "moduleSnapshots": 7240,
+      "deactivationRequests": 0,
+      "cpuMs": 202.876,
+      "retainedHeapDeltaBytes": 246112
+    }
+  },
+  "rejected": {
+    "pilots": 20,
+    "seconds": 1800,
+    "rejectUntil": 900,
+    "runs": 5,
+    "baseline": {
+      "activationRequests": 18060,
+      "rejectedActivations": 18000,
+      "lockRequests": 60,
+      "completedCycles": 1500,
+      "healthyCycles": 1200,
+      "discoveries": 20,
+      "moduleSnapshots": 21640,
+      "deactivationRequests": 0,
+      "cpuMs": 337.26,
+      "retainedHeapDeltaBytes": 238216
+    },
+    "updated": {
+      "activationRequests": 720,
+      "rejectedActivations": 660,
+      "lockRequests": 60,
+      "completedCycles": 1500,
+      "healthyCycles": 1200,
+      "discoveries": 20,
+      "moduleSnapshots": 7240,
+      "deactivationRequests": 0,
+      "cpuMs": 306.418,
+      "retainedHeapDeltaBytes": 99664
+    }
+  },
+  "overnight": {
+    "pilots": 5,
+    "seconds": 86400,
+    "runs": 1,
+    "baseline": {
+      "activationRequests": 15,
+      "rejectedActivations": 0,
+      "lockRequests": 15,
+      "completedCycles": 21600,
+      "healthyCycles": 14400,
+      "discoveries": 5,
+      "moduleSnapshots": 86410,
+      "deactivationRequests": 0,
+      "cpuMs": 721.481,
+      "retainedHeapDeltaBytes": 1400
+    },
+    "updated": {
+      "activationRequests": 15,
+      "rejectedActivations": 0,
+      "lockRequests": 15,
+      "completedCycles": 21600,
+      "healthyCycles": 14400,
+      "discoveries": 5,
+      "moduleSnapshots": 86410,
+      "deactivationRequests": 0,
+      "cpuMs": 712.831,
+      "retainedHeapDeltaBytes": 37264
+    }
+  }
+}

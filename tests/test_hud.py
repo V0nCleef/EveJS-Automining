@@ -61,7 +61,6 @@ module('eve.client.script.ui.control.eveScroll',Scroll=Widget)
 module('eve.client.script.ui.control.entries.generic',Generic=object)
 module('eve.client.script.ui.control.entries.util',GetFromClass=lambda cls,d:ns(**d))
 module('threadutils',BeNice=lambda _:None)
-module('localization',GetLanguageID=lambda:session.languageID)
 module('carbon.common.script.util.commonutils',StripTags=lambda value:value)
 station_names={'EN':'Penirgman V - Moon 3 - Ishukone Corporation Factory',
                'ZH':'佩尼尔格曼 V - 卫星 3 - 异株湖集团 工厂',
@@ -90,14 +89,14 @@ class Remote:
         calls.append(('profile',job))
         settings=dict(profile_contract[job]['settings'],**state['settings']);settings['job']=job
         return json.dumps(dict(state,job=job,fields=profile_contract[job]['fields'],settings=settings))
-    def AutoMiningGetState(self,include):
+    def AutoMiningGetState(self,include,includeMissions=False):
         calls.append(('read',include));return json.dumps(dict(state,**({'catalog':catalog} if include else {})))
     def AutoMiningSetSettings(self,raw):
         p=json.loads(raw);calls.append(('save',p))
         if p['revision']!=state['revision']:return json.dumps(dict(success=False,message='Settings changed elsewhere. Click Reload.'))
         state.update(settings=p['settings'],revision=state['revision']+'1',message='Saved.');return json.dumps(state)
-    def AutoMiningControl(self,command):
-        calls.append(('control',command));state.update(enabled=command=='on',message=command);return json.dumps(state)
+    def AutoMiningControl(self,command,*args):
+        calls.append(('control',command)+args);state.update(enabled=command=='on',message=command);return json.dumps(state)
     def AutoMiningFindStations(self,query):
         calls.append(('find',query))
         row=dict(stationID=600,name=station_names['EN'],systemID=30,systemName='Penirgman',regionID=1,regionName='Domain')
@@ -1321,3 +1320,65 @@ boost_self.RenderIndustrial(dict(modules=[dict(itemID=888,typeID=62590,kind='cor
     defaultSeconds=75,intervalSeconds=75,active=False,manualPaused=True)],fuel={}),True)
 assert boost_self._moduleRows[888].text==scope['_am_tr']('Paused manually. Use Start / Resume.')
 print('PASS: Boosting self-compression edits and reloads the existing job setting; manually paused equipment shows a translated restart notice.')
+
+agent_mission_hud=cls();agent_mission_hud.ApplyAttributes({})
+one=dict(key='5:12:700',title='Rogue Drone Harassment',agentName='Security Agent')
+two=dict(key='6:20:701',title='Mission <Two>',agentName='Agent & Co')
+agent_mission_hud.LoadPVEMissions(dict(missions=[one],message=''))
+assert agent_mission_hud.pveMissionChoice.state=='UI_HIDDEN'
+assert agent_mission_hud.pveMissionChoice.GetValue()==one['key']
+assert agent_mission_hud.pveMissionDetails.text=='Rogue Drone Harassment | Security Agent'
+agent_mission_hud.LoadPVEMissions(dict(missions=[one,two],message='Choose an accepted combat mission.'))
+assert agent_mission_hud.pveMissionChoice.GetValue()==''
+assert agent_mission_hud.pveMissionChoice.state=='UI_NORMAL'
+agent_mission_hud.pveMissionChoice.SelectItemByValue(two['key']);agent_mission_hud.PVEMissionChanged()
+assert agent_mission_hud.pveMissionDetails.text=='Mission &lt;Two&gt; | Agent &amp; Co'
+agent_mission_hud.LoadPVEMissions(dict(missions=[two,one],message='Choose an accepted combat mission.'))
+assert agent_mission_hud.pveMissionChoice.GetValue()==two['key']
+agent_mission_hud.ShowResponse(dict(state,settings=dict(personal_settings,job='pve',pveMode='mission',defenseEnabled=False)),True)
+assert agent_mission_hud.Save(start=True),agent_mission_hud.notice.text
+assert calls[-1]==('control','on',two['key'])
+assert not any(k in agent_mission_hud.ReadSettings() for k in ('pveMissionAgent','pveMissionAutoAccept','missionKey'))
+agent_mission_hud.LoadPVEMissions(dict(missions=[],message='Accept a combat mission from a Security agent first.'))
+assert agent_mission_hud.pveMissionChoice.GetValue()==''
+assert 'Accept a combat mission' in agent_mission_hud.pveMissionDetails.text
+print('PASS: accepted mission title and agent autofill, multiple-mission picker keeps the selected identity, and Start sends the ephemeral selection.')
+
+agent_mission_hud.pveMode.SelectItemByValue('anomaly');agent_mission_hud.PVEModeChanged()
+assert agent_mission_hud.pveModePanels['anomaly'].state=='UI_NORMAL'
+assert agent_mission_hud.ReadSettings()['pveMode']=='anomaly'
+print('PASS: nullsec anomaly assignment appears and saves in the existing PVE panel.')
+agent_mission_hud.ShowResponse(dict(state,settings=dict(personal_settings,job='pve',pveMode='anomaly',pveAnomalyPolicy='minor',pveLockCount=6,pveAutoTank=True,pveRepairThreshold=70,pveCapReserve=35)),True)
+combat_settings=agent_mission_hud.ReadSettings()
+assert all(combat_settings[k]==v for k,v in dict(pveAnomalyPolicy='minor',pveLockCount=6,pveAutoTank=True,pveRepairThreshold=70,pveCapReserve=35).items()),combat_settings
+agent_mission_hud.pveAnomalyPolicy.SelectItemByValue('noHigh')
+agent_mission_hud.pveLockCount.SetValue(4,docallback=False)
+agent_mission_hud.pveAutoTank.SetChecked(False)
+assert agent_mission_hud.ReadSettings()['pveAnomalyPolicy']=='noHigh'
+assert agent_mission_hud.ReadSettings()['pveLockCount']==4
+assert not agent_mission_hud.ReadSettings()['pveAutoTank']
+print('PASS: anomaly policy, target lock cap and automatic tank controls load and preserve editable settings.')
+phase1 = ('pveEwarPriority', 'pveSmartAmmo', 'pveSupplyRetreat', 'pveCapRetreat', 'pveRecoveryResume')
+agent_mission_hud.ShowResponse(dict(state, settings=dict(personal_settings, job='pve', pveMode='anomaly', **dict((k, True) for k in phase1))), True)
+assert all(agent_mission_hud.ReadSettings()[k] is True for k in phase1)
+for key in phase1:
+    getattr(agent_mission_hud, key).SetChecked(False)
+    assert agent_mission_hud.ReadSettings()[key] is False
+print('PASS: all five Phase 1 HUD settings round-trip through the existing settings form.')
+phase2 = ('pveAvoidOccupied', 'pveReserveAnomaly', 'pveRequireNativeCompletion')
+agent_mission_hud.ShowResponse(dict(state, settings=dict(personal_settings, job='pve', pveMode='anomaly', pveAnomalyWaitSeconds=300, pveAnomalyPolicy='higher', **dict((k, True) for k in phase2))), True)
+assert all(agent_mission_hud.ReadSettings()[k] is True for k in phase2)
+assert agent_mission_hud.ReadSettings()['pveAnomalyWaitSeconds'] == 300
+assert agent_mission_hud.ReadSettings()['pveAnomalyPolicy'] == 'higher'
+for key in phase2:
+    getattr(agent_mission_hud, key).SetChecked(False)
+    assert agent_mission_hud.ReadSettings()[key] is False
+print('PASS: Phase 2 controls and tier policy round-trip through HUD.')
+agent_mission_hud.ShowResponse(dict(state,settings=dict(personal_settings,job='pve',pveMode='anomaly',pveAnomalyAllowNames='Guristas',pveAnomalyDenyNames='Haven')),True)
+assert agent_mission_hud.ReadSettings()['pveAnomalyAllowNames']=='Guristas'
+assert agent_mission_hud.ReadSettings()['pveAnomalyDenyNames']=='Haven'
+print('PASS: Phase 2 literal name filters round-trip.')
+
+# Phase 3 accepted-mission chain settings are loaded and saved with the HUD.
+agent_mission_hud.ShowResponse(dict(state, settings=dict(personal_settings, job='pve', pveMode='mission', pveMissionChainLimit=3)), True)
+assert agent_mission_hud.ReadSettings()['pveMissionChainLimit'] == 3

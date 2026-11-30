@@ -1,0 +1,14 @@
+    // Mining SP: successful ore units in the player's hold, not crystal waste.
+    if (mineableState.yieldKind === "ore" && transferredQuantity > 0) {
+      try {
+        const payout = lazyRequire("./miningSpRewards").awardOre({
+          characterID: resolveEntityCharacterID(entity),
+          shipID: Number(entity.itemID), moduleID: Number(moduleItem.itemID),
+          cycleMs: cycleBoundaryMs, quantity: transferredQuantity,
+          unitVolume: mineableState.unitVolume, source: "laser",
+        });
+        if (!payout.success) log.warn(`[Mining SP] laser award refused: ${payout.errorMsg || "save failed"}`);
+      } catch (error) {
+        log.warn(`[Mining SP] laser award error: ${error.message}`);
+      }
+    }

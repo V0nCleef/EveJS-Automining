@@ -3,7 +3,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
-const loaderSource = fs.readFileSync(path.join(root, "loader.js"), "utf8");
+const enabledLoader = path.join(root, "loader.js");
+const loaderSource = fs.readFileSync(fs.existsSync(enabledLoader) ? enabledLoader : path.join(root, "loader.js.disabled"), "utf8");
 
 function load({ registration = "success", compatible = true, mainThread = true } = {}) {
   const logs = [], calls = [], module = { exports: {} };
@@ -31,6 +32,7 @@ function load({ registration = "success", compatible = true, mainThread = true }
     },
     "./lib/statistics": { createStatistics: noop }, "./lib/activity": { createActivity: noop },
     "./lib/manualModules": { installManualModuleStops() {} },
+    "./lib/persistence": { readSaveOptions: noop },
     "./lib/statePaths": { migrateState: () => { calls.push("state"); return { paths: {} }; } },
     "./evejs-launcher.mod.json": { version: "fixture" },
   };

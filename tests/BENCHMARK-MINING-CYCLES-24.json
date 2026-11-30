@@ -1,0 +1,29 @@
+{
+  "node": "v22.16.0",
+  "pilots": 20,
+  "simulatedSeconds": 1800,
+  "cycleSeconds": 60,
+  "moduleCount": 3,
+  "runs": 5,
+  "notes": "Synthetic native repeat adapter, not live EVEJS. CPU measures controller and simulated engine overhead; heap deltas are noisy.",
+  "baseline": {
+    "activationRequests": 1860,
+    "lockRequests": 1860,
+    "completedCycles": 1800,
+    "discoveries": 20,
+    "moduleSnapshots": 7240,
+    "deactivationRequests": 0,
+    "cpuMs": 277.729,
+    "retainedHeapDeltaBytes": 135960
+  },
+  "updated": {
+    "activationRequests": 60,
+    "lockRequests": 60,
+    "completedCycles": 1800,
+    "discoveries": 20,
+    "moduleSnapshots": 7240,
+    "deactivationRequests": 0,
+    "cpuMs": 192.068,
+    "retainedHeapDeltaBytes": 228200
+  }
+}

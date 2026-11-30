@@ -299,6 +299,47 @@ class LoginTests(unittest.TestCase):
         h = f.install(); f.drain()
         self.assertFalse(h.usable()); self.assertEqual(len(f.requests), 6)
 
+    def test_click_recovers_after_rpc_failure_without_duplicate_attempts(self):
+        f = Fixture(); f.session.charid = 42; f.fail_ready = True
+        h = f.install(); f.drain()
+        self.assertFalse(h.usable()); self.assertEqual(len(f.requests), 6)
+        for _ in range(50):
+            h.OnSessionChanged()
+        self.assertEqual(f.queue, [])
+        f.fail_ready = False
+        opened = []
+        h.OnAutoMiningOpen = lambda: opened.append(h)
+        with patch.dict(sys.modules, f.modules):
+            for _ in range(50):
+                self.assertTrue(h.request_open())
+        self.assertEqual(len(f.queue), 1)
+        f.drain()
+        self.assertTrue(h.usable()); self.assertEqual(opened, [h])
+        self.assertEqual(len([row for row in f.requests if row[0] == 'ready']), 8)
+        self.assertIsNone(h.connecting); self.assertIsNone(h.open_requested)
+
+    def test_logout_cancels_pending_click(self):
+        f = Fixture(); f.session.charid = 42; f.fail_ready = True
+        h = f.install(); f.drain()
+        opened = []
+        h.OnAutoMiningOpen = lambda: opened.append(h)
+        self.assertTrue(h.request_open())
+        f.change(None); f.drain()
+        self.assertFalse(h.usable()); self.assertEqual(opened, [])
+        self.assertIsNone(h.open_requested)
+
+    def test_replacement_logout_cancels_pending_click(self):
+        f = Fixture(); f.session.charid = 42; f.fail_ready = True
+        h = f.install(); f.drain()
+        opened = []
+        h.OnAutoMiningOpen = lambda: opened.append(h)
+        self.assertTrue(h.request_open())
+        replacement = types.SimpleNamespace(charid=None, shipid=None, solarsystemid=None)
+        h.OnSessionChanged(False, replacement, {'charid': (42, None)})
+        f.drain()
+        self.assertFalse(h.usable()); self.assertEqual(opened, [])
+        self.assertIsNone(h.open_requested)
+
     def test_partial_notification_registration_is_cleaned_up(self):
         f = Fixture(); original = f.sm.RegisterForNotifyEvent
         def fail(handler, event):

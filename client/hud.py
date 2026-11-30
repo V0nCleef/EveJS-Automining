@@ -134,7 +134,7 @@ def _am_build_window_class():
             setattr(widget, attribute, end)
 
     class ResourcePicker(ScrollContainer):
-        """Native icon tiles with the existing ore selection/order interface."""
+        "Native icon tiles with the existing ore selection/order interface."
         def __init__(self, window, active=False, **kwargs):
             self.window, self.active = window, active
             ScrollContainer.__init__(self, **kwargs)
@@ -523,6 +523,11 @@ def _am_build_window_class():
             fleetTab = ScrollContainer(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             commandTab = Container(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             main = miningPanel
+            self.miningBeltSearch = Checkbox(parent=main, align=C.TOTOP, text='Search nearby asteroid belts when empty',
+                checked=False, callback=self.Changed)
+            EveLabelMedium(parent=main, align=C.TOTOP, text='Empty belt wait (seconds)')
+            self.miningBeltDelay = SingleLineEditInteger(parent=main, align=C.TOTOP, height=30,
+                setvalue=10, minValue=1, maxValue=120, OnChange=self.Changed)
             Section(parent=returnPanel, text='Ore handling')
             self.oreModeEdit = Combo(parent=returnPanel, align=C.TOTOP,
                 options=[('Leave aboard', 'leave'), ('Jettison ore', 'jettison'), ('Unload and return to mining', 'unload'), ('Request fleet pickup', 'pickup'), ("Put into booster's fleet hangar", 'fleetHangar')], select='leave', callback=self.Changed)
@@ -694,6 +699,9 @@ def _am_build_window_class():
             self.BuildJobs(jobsTab)
             self.BuildPVE(pveTab)
             self.BuildFleet(fleetTab)
+            Section(parent=jobsTab, text='Automatic travel propulsion')
+            self.autoPropulsion = Combo(parent=jobsTab, align=C.TOTOP, options=[('Off', 'off'), ('Automatic (prefer Afterburner)', 'auto'), ('Afterburner only', 'ab'), ('Microwarpdrive only', 'mwd')], select='off', callback=self.Changed)
+            EveLabelSmall(parent=jobsTab, align=C.TOTOP, autoFitToText=True, text='Applies to approaches in every active job. Native capacitor and module restrictions apply.')
             self._toggles['actionNotifications'] = Checkbox(parent=jobsTab, align=C.TOTOP, height=32,
                 text='Show AutoMining action messages', checked=True, callback=self.Changed)
             self.tabs.Startup([(_am_tr('Mining'), miningTab, None, 'mining'), (_am_tr('Mining drones'), miningDronesTab, None, 'miningdrones'), (_am_tr('Mining Filter'), filterPanel, None, 'filter'), (_am_tr('Drones'), dronesTab, None, 'drones'), (_am_tr('Defense'), defenseTab, None, 'defense'), (_am_tr('Boosters'), boostersTab, None, 'boosters'), (_am_tr('Ore handling'), returnTab, None, 'return'), (_am_tr('Statistics'), statisticsTab, None, 'statistics'), (_am_tr('Hauling'), transportTab, None, 'transport'), (_am_tr('Jobs'), jobsTab, None, 'jobs'), (_am_tr('PVE'), pveTab, None, 'pve'), (_am_tr('Fleet'), fleetTab, None, 'fleet'), (_am_tr('Fleet Command'), commandTab, None, 'fleetcommand')], groupID='AutoMiningTabs', autoselecttab=1)
@@ -989,12 +997,54 @@ def _am_build_window_class():
             Section(parent=panel, text='PVE')
             self.pveStatus = EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='PVE is off.')
             self.pveMode = Combo(parent=panel, align=C.TOTOP,
-                options=[('Belt patrol', 'belt'), ('Fleet escort', 'escort'), ('Reinforcement standby', 'standby')], select='belt', callback=self.PVEModeChanged)
+                options=[('Belt patrol', 'belt'), ('Fleet escort', 'escort'), ('Reinforcement standby', 'standby'), ('Agent combat mission', 'mission'), ('Nullsec anomaly runner', 'anomaly')], select='belt', callback=self.PVEModeChanged)
             self._pveFleetID, self._pveAnchorID = 0, 0
             self._pveFleets, self._pveQueueToken = [], None
             self._pveHomeStationID, self._pveHomeStationResult, self._pveHomeDestinationSerial = 0, None, 0
             self._pveHomeStationRows = []
-            self.pveModePanels = dict((mode, ContainerAutoSize(parent=panel, align=C.TOTOP)) for mode in ('belt', 'escort', 'standby'))
+            self.pveModePanels = dict((mode, ContainerAutoSize(parent=panel, align=C.TOTOP)) for mode in ('belt', 'escort', 'standby', 'mission', 'anomaly'))
+            anomaly = self.pveModePanels['anomaly']
+            Section(parent=anomaly, text='Nullsec anomaly runner')
+            EveLabelSmall(parent=anomaly, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Start in space in nullsec. Clears combat anomalies in the current system, waits for waves using the configured delay, and recalls drones before warping onward. Optional wreck loot uses the PVE setting below.')
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, height=26, text='Anomaly difficulty')
+            self.pveAnomalyPolicy = Combo(parent=anomaly, align=C.TOTOP, options=[('Lower tiers, skip Havens/Sanctums/Hordes', 'noHigh'), ('Minor sites only', 'minor'), ('Lower tiers first (all sites)', 'lower'), ('Nearest site (all tiers)', 'nearest'), ('Higher tiers first (all sites)', 'higher'), ('High tiers only', 'highOnly')], select='noHigh', callback=self.Changed)
+            self.pveAvoidOccupied = Checkbox(parent=anomaly, align=C.TOTOP, height=32, text='Avoid occupied combat anomaly grids', checked=False, callback=self.Changed)
+            self.pveReserveAnomaly = Checkbox(parent=anomaly, align=C.TOTOP, height=32, text='Reserve anomaly for this AutoMining pilot', checked=False, callback=self.Changed)
+            self.pveRequireNativeCompletion = Checkbox(parent=anomaly, align=C.TOTOP, height=32, text='Require native anomaly completion confirmation', checked=False, callback=self.Changed)
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, text='New anomaly wait (seconds; 0 = stop)')
+            self.pveAnomalyWaitSeconds = SingleLineEditInteger(parent=anomaly, align=C.TOTOP, height=30, setvalue=0, minValue=0, maxValue=600, OnChange=self.Changed)
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, text='Include site names (comma-separated; empty = all)')
+            self.pveAnomalyAllowNames = SingleLineEditText(parent=anomaly, align=C.TOTOP, height=30, setvalue='', OnChange=self.Changed)
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, text='Exclude site names (comma-separated)')
+            self.pveAnomalyDenyNames = SingleLineEditText(parent=anomaly, align=C.TOTOP, height=30, setvalue='', OnChange=self.Changed)
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, text='Reinforcement wait (seconds)')
+            self.pveWaveWait = SingleLineEditInteger(parent=anomaly, align=C.TOTOP, height=30, setvalue=20, minValue=5, maxValue=120, OnChange=self.Changed)
+            self.pveAutoUnload = Checkbox(parent=anomaly, align=C.TOTOP, text='Unload confirmed loot at selected same-system station', checked=False, callback=self.Changed)
+            EveLabelMedium(parent=anomaly, align=C.TOTOP, text='Cargo unload threshold (%)')
+            EveLabelSmall(parent=anomaly, align=C.TOTOP, autoFitToText=True, text='Choose the destination station in Return to station. Only confirmed loot goes to the personal hangar.')
+            self.pveUnloadThreshold = SingleLineEditInteger(parent=anomaly, align=C.TOTOP, height=30, setvalue=80, minValue=1, maxValue=100, OnChange=self.Changed)
+            self.pveAnomalyDetails = EveLabelMedium(parent=anomaly, align=C.TOTOP, autoFitToText=True, padBottom=8, text='No active anomaly.')
+            mission = self.pveModePanels['mission']
+            Section(parent=mission, text='Accepted combat mission')
+            self._pveMissionRows, self._pveMissionMessage, self._pveRunningMission = [], '', None
+            self.pveMissionChoice = Combo(parent=mission, align=C.TOTOP,
+                options=[('Choose an accepted combat mission', '')], select='', callback=self.PVEMissionChanged)
+            self.pveMissionChoice.state = C.UI_HIDDEN
+            self.pveMissionDetails = EveLabelSmall(parent=mission, align=C.TOTOP, autoFitToText=True, text='')
+            self.pveMissionUseGates = Checkbox(parent=mission, align=C.TOTOP,
+                text='Use clear forward acceleration gates automatically', checked=True, callback=self.Changed)
+            EveLabelMedium(parent=mission, align=C.TOTOP, text='After combat')
+            self.pveMissionReturnMode = Combo(parent=mission, align=C.TOTOP, callback=self.Changed,
+                options=[('Return and let me turn it in', 'dock'), ('Return and turn it in automatically', 'turnIn'),
+                         ('Stop at the mission site', 'stay')], select='dock')
+            EveLabelMedium(parent=mission, align=C.TOTOP, text='Additional accepted missions (0 = stop)')
+            self.pveMissionChainLimit = SingleLineEditInteger(parent=mission, align=C.TOTOP,
+                height=30, setvalue=0, minValue=0, maxValue=10, OnChange=self.Changed)
+            EveLabelMedium(parent=mission, align=C.TOTOP, text='Maximum mission route jumps')
+            self.pveMissionMaxJumps = SingleLineEditInteger(parent=mission, align=C.TOTOP,
+                height=30, setvalue=5, minValue=0, maxValue=50, OnChange=self.Changed)
+            EveLabelSmall(parent=mission, align=C.TOTOP, autoFitToText=True, padBottom=8,
+                text='Accept the mission at the agent and board your combat ship before starting.')
             escort = self.pveModePanels['escort']
             Section(parent=escort, text='Fleet escort')
             Button(parent=escort, align=C.TOTOP, label='Refresh fleets', func=self.RefreshPVEFleets)
@@ -1028,6 +1078,23 @@ def _am_build_window_class():
             self.pveFireMode = Combo(parent=panel, align=C.TOTOP, options=[('Focus fire', 'focus'), ('Spread fire', 'spread')], select='focus', callback=self.Changed)
             EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Hostile priority')
             self.pvePriority = Combo(parent=panel, align=C.TOTOP, options=[('Strongest first', 'strongest'), ('Weakest first', 'weakest')], select='strongest', callback=self.Changed)
+            Section(parent=panel, text='Combat targeting and tank')
+            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Maximum simultaneous target locks')
+            self.pveLockCount = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30, setvalue=4, minValue=1, maxValue=10, OnChange=self.Changed)
+            self.pveEwarPriority = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Prioritize identifiable electronic warfare NPCs', checked=False, callback=self.Changed)
+            self.pveSmartAmmo = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Prefer higher damage fallback ammo when empty', checked=False, callback=self.Changed)
+            self.pveSupplyRetreat = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Return to station on sustained combat supply failure', checked=False, callback=self.Changed)
+            self.pveCapRetreat = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Return to station on sustained low capacitor', checked=False, callback=self.Changed)
+            self.pveRecoveryResume = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Resume anomaly after confirmed ammunition restock', checked=False, callback=self.Changed)
+            self.pveReplaceDrones = Checkbox(parent=panel, align=C.TOTOP, text='Replace lost drones from selected group', checked=True, callback=self.Changed)
+            self.pveCapBooster = Checkbox(parent=panel, align=C.TOTOP, text='Use fitted capacitor boosters at reserve threshold', checked=False, callback=self.Changed)
+            self.pveAutoTank = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Manage fitted hardeners and local repairers', checked=False, callback=self.Changed)
+            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Activate repairers below health (%)')
+            self.pveRepairThreshold = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30, setvalue=80, minValue=1, maxValue=90, OnChange=self.Changed)
+            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Reserve capacitor (%)')
+            self.pveCapReserve = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30, setvalue=25, minValue=1, maxValue=90, OnChange=self.Changed)
+            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Native targeting and module limits apply. Manual module stops are respected until Start / Resume.')
+            self.pveCombatDetails = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Combat modules and target locks will appear during PVE.')
             beltPanel = self.pveModePanels['belt']
             Section(parent=beltPanel, text='Asteroid belt')
             self.pveBeltSearch = SingleLineEditText(parent=beltPanel, align=C.TOTOP, height=30, hintText='Search belt or system name...', OnReturn=self.FindBelts)
@@ -1041,11 +1108,13 @@ def _am_build_window_class():
             self.pveOrbit = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30, setvalue=0, minValue=0, maxValue=250000, OnChange=self.Changed)
             EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='Automatic range follows your highest-DPS weapon, ammunition and skills.')
+            self._toggles['pveLoot'] = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Collect wreck loot after combat', checked=False, callback=self.Changed)
             self.pveDrones = Checkbox(parent=self._pveDronePanel, align=C.TOTOP, height=32, text='Use PVE drones', checked=False, callback=self.Changed)
             EveLabelMedium(parent=self._pveDronePanel, align=C.TOTOP, autoFitToText=True, text='Drone group to launch')
             self.pveDroneGroup = Combo(parent=self._pveDronePanel, align=C.TOTOP, options=[('No groups found - refresh', '')], select='', callback=self.Changed)
             Button(parent=self._pveDronePanel, align=C.TOTOP, label='Refresh drone groups', func=self.RefreshDroneGroups)
             Section(parent=panel, text='Ammo')
+            self.pveAutoAmmo = Checkbox(parent=panel, align=C.TOTOP, text='Choose compatible cargo ammo when empty', checked=False, callback=self.Changed)
             self.pveAmmoRestock = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Restock ammo when docked', checked=True, callback=self.Changed)
             self.pveAmmoSource = Combo(parent=panel, align=C.TOTOP, options=[('Personal item hangar', 'personal')], select='personal', callback=self.Changed)
@@ -1126,12 +1195,35 @@ def _am_build_window_class():
         def PVEModeChanged(self, *args):
             self.UpdatePVEMode()
             self.Changed()
+            if not self._loading and self.pveMode.GetValue() == 'mission':
+                _am_uthread.new(self.Refresh)
+
+        def LoadPVEMissions(self, preview):
+            rows = preview.get('missions') or []
+            self._pveMissionMessage = preview.get('message', '')
+            if rows != self._pveMissionRows:
+                selected = self.pveMissionChoice.GetValue() if len(self._pveMissionRows) > 1 else ''
+                self._pveMissionRows = rows
+                options = [(_am_tr('Choose an accepted combat mission'), '')]
+                options.extend((u'%s | %s' % (text(row['title']), text(row['agentName'])), row['key']) for row in rows)
+                if len(rows) == 1:
+                    selected = rows[0]['key']
+                if selected not in [row['key'] for row in rows]:
+                    selected = ''
+                self.pveMissionChoice.LoadOptions(options, select=selected)
+            self.pveMissionChoice.state = C.UI_NORMAL if len(rows) > 1 else C.UI_HIDDEN
+            self.PVEMissionChanged()
+
+        def PVEMissionChanged(self, *args):
+            key = self.pveMissionChoice.GetValue()
+            row = self._pveRunningMission or next((row for row in self._pveMissionRows if row['key'] == key), None)
+            self.pveMissionDetails.text = (u'%s | %s' % (text(row['title']), text(row['agentName']))) if row else text(_am_status(self._pveMissionMessage))
 
         def UpdatePVEMode(self):
             mode = self.pveMode.GetValue()
             for key, panel in self.pveModePanels.items():
                 panel.state = C.UI_NORMAL if key == mode else C.UI_HIDDEN
-            self.pveQueue.state = C.UI_HIDDEN if mode == 'belt' else C.UI_NORMAL
+            self.pveQueue.state = C.UI_NORMAL if mode in ('escort', 'standby') else C.UI_HIDDEN
             if hasattr(self, '_settingIndex'):
                 self.FindSetting()
 
@@ -1307,6 +1399,25 @@ def _am_build_window_class():
 
         def RenderPVE(self, view):
             self.pveStatus.text = text(_am_status(view.get('status', 'PVE is off.')))
+            tank = view.get('tank') or {}
+            self.pveCombatDetails.text = text(_am_tr('Tank modules: %d detected / %d managed | Auto locks: %d', tank.get('detected', 0), tank.get('managed', 0), view.get('locks', 0)))
+            self._pveRunningMission = (view.get('job') or {}).get('mission')
+            job = view.get('job') or {}
+            target = job.get('anomaly') or {}
+            self.pveAnomalyDetails.text = text(_am_tr('Waiting for a new combat anomaly.') if job.get('phase') == 'waitAnomaly' else target.get('name') or _am_tr('No active anomaly.'))
+            if target:
+                self.pveAnomalyDetails.text += '\n' + text(_am_tr('Sites completed: %d', job.get('anomalyCompleted') or 0))
+            profit = view.get('profit') or {}
+            if profit.get('walletDelta') is not None:
+                self.pveAnomalyDetails.text += '\n' + text(_am_tr('Net wallet change: %.0f ISK (all transactions)', profit['walletDelta']))
+            if profit.get('iskPerHour') is not None:
+                self.pveAnomalyDetails.text += '\n' + text(_am_tr('Observed net ISK/hour: %.0f', profit['iskPerHour']))
+            if profit.get('netPerSite') is not None:
+                self.pveAnomalyDetails.text += '\n' + text(_am_tr('Net wallet change per site: %.0f ISK', profit['netPerSite']))
+            lootStats = view.get('lootStats') or {}
+            if lootStats.get('pricedUnits'):
+                self.pveAnomalyDetails.text += '\n' + text(_am_tr('Loot static base value: %.0f ISK (not market price)', lootStats['baseValue']))
+            self.PVEMissionChanged()
             self.pveRange.text = _am_tr('Automatic range: %.0f m | Orbit setting: %.0f m | Weapons: %d',
                 view.get('automaticRange', 0), view.get('orbitRange', 0), view.get('weaponCount', 0))
             deployment = view.get('deployment') or {}
@@ -2055,7 +2166,7 @@ def _am_build_window_class():
             self._settingIndex = []
             pages = {'mineDrones': 1, 'launchDrones': 3, 'recallDrones': 3, 'ratDefenseEnabled': 3,
                      'defenseEnabled': 4, 'defenseShieldEnabled': 4, 'defenseArmorEnabled': 4,
-                     'autoBoost': 5, 'inviteFleet': 5, 'actionNotifications': 9}
+                     'autoBoost': 5, 'inviteFleet': 5, 'actionNotifications': 9, 'pveLoot': 10}
             for key, widget in self._toggles.items():
                 if key == 'inviteFleet':
                     continue
@@ -2073,6 +2184,8 @@ def _am_build_window_class():
                 (5, 'Restock Heavy Water automatically', self.fuelToggle), (5, 'Fuel station', self.fuelStationEdit),
                 (5, 'Fuel source storage', self.fuelStorageEdit), (5, 'Restock below remaining core cycles', self.fuelReserve),
                 (5, 'Refill target in core cycles', self.fuelTarget), (5, 'Allow Heavy Water in cargo', self.fuelCargo),
+                (0, 'Search nearby asteroid belts when empty', self.miningBeltSearch),
+                (0, 'Empty belt wait (seconds)', self.miningBeltDelay),
                 (6, 'Ore handling', self.oreModeEdit), (6, 'Abandon jetcan', self.jettisonAbandon),
                 (6, 'Auto-stack ore hold', self.stackOreHold), (6, 'Auto-stack fleet hangar', self.stackFleetHangar),
                 (6, 'Ore hold trigger', self.haulThresholdEdit), (4, 'Destination station', self.stationEdit),
@@ -2080,7 +2193,23 @@ def _am_build_window_class():
                 (8, 'Enable fleet transport', self.transportToggle),
                 (8, 'Transport station', self.transportStationEdit), (8, 'Transport storage', self.transportStorageEdit),
                 (6, 'Pickup style', self.pickupStyle), (10, 'Weapon fire mode', self.pveFireMode),
-                (10, 'Assignment', self.pveMode), (10, 'Fleet escort', self.pveFleetEdit),
+                (10, 'Assignment', self.pveMode), (10, 'Anomaly difficulty', self.pveAnomalyPolicy),
+                (10, 'Reinforcement wait (seconds)', self.pveWaveWait), (10, 'Cargo unload threshold (%)', self.pveUnloadThreshold), (10, 'Unload confirmed loot at selected same-system station', self.pveAutoUnload),
+                (10, 'Choose compatible cargo ammo when empty', self.pveAutoAmmo), (10, 'Replace lost drones from selected group', self.pveReplaceDrones), (10, 'Use fitted capacitor boosters at reserve threshold', self.pveCapBooster),
+                (10, 'Prioritize identifiable electronic warfare NPCs', self.pveEwarPriority),
+                (10, 'Prefer higher damage fallback ammo when empty', self.pveSmartAmmo),
+                (10, 'Return to station on sustained combat supply failure', self.pveSupplyRetreat),
+                (10, 'Return to station on sustained low capacitor', self.pveCapRetreat),
+                (10, 'Resume anomaly after confirmed ammunition restock', self.pveRecoveryResume),
+                (10, 'Avoid occupied combat anomaly grids', self.pveAvoidOccupied),
+                (10, 'Reserve anomaly for this AutoMining pilot', self.pveReserveAnomaly),
+                (10, 'Require native anomaly completion confirmation', self.pveRequireNativeCompletion),
+                (10, 'New anomaly wait (seconds; 0 = stop)', self.pveAnomalyWaitSeconds),
+                (10, 'Include site names (comma-separated; empty = all)', self.pveAnomalyAllowNames),
+                (10, 'Exclude site names (comma-separated)', self.pveAnomalyDenyNames),
+                (10, 'Additional accepted missions (0 = stop)', self.pveMissionChainLimit),
+                (10, 'Maximum simultaneous target locks', self.pveLockCount), (10, 'Manage fitted hardeners and local repairers', self.pveAutoTank),
+                (10, 'Activate repairers below health (%)', self.pveRepairThreshold), (10, 'Reserve capacitor (%)', self.pveCapReserve), (10, 'Fleet escort', self.pveFleetEdit),
                 (10, 'Default anchor', self.pveAnchorEdit), (10, 'Home station', self.pveHomeStationEdit),
                 (10, 'Maximum route jumps', self.pveMaxJumps),
                 (10, 'Restock ammo when docked', self.pveAmmoRestock), (10, 'Ammo', self.pveAmmoSearch),
@@ -2517,6 +2646,8 @@ def _am_build_window_class():
             self.requestPickupHint.text = _am_tr(pickupHint)
             self.requestPickupButton.hint = self.requestPickupHint.text
             self.RenderPVE(response.get('pve') or {})
+            if 'pveMissions' in response:
+                self.LoadPVEMissions(response['pveMissions'])
             self.RenderPVEAmmo(response.get('pveAmmo') or {})
             self.RenderFleet(response.get('fleet') or {})
             self.RenderTransport(response.get('transport') or {})
@@ -2547,7 +2678,33 @@ def _am_build_window_class():
                 self.ConfigureJobNavigation()
                 if openActiveJob:
                     self.tabs.SelectByIdx({'mining': 0, 'hauling': 8, 'boosting': 5, 'pve': 10}[self._job], animate=False)
+                self.pveMissionChainLimit.SetValue(prefs.get('pveMissionChainLimit', 0), docallback=False)
+                self.pveMissionUseGates.SetChecked(prefs.get('pveMissionUseGates', True), report=False)
+                self.pveMissionReturnMode.SelectItemByValue(prefs.get('pveMissionReturnMode', 'dock'))
+                self.pveMissionMaxJumps.SetValue(prefs.get('pveMissionMaxJumps', 5), docallback=False)
                 self.pveMode.SelectItemByValue(prefs.get('pveMode', 'belt'))
+                self.pveAnomalyPolicy.SelectItemByValue(prefs.get('pveAnomalyPolicy', 'noHigh'))
+                self.pveAutoUnload.SetChecked(prefs.get('pveAutoUnload', False), report=False)
+                self.pveUnloadThreshold.SetValue(prefs.get('pveUnloadThreshold', 80), docallback=False)
+                self.pveWaveWait.SetValue(prefs.get('pveWaveWaitSeconds', 20), docallback=False)
+                self.pveEwarPriority.SetChecked(prefs.get('pveEwarPriority', False), report=False)
+                self.pveSmartAmmo.SetChecked(prefs.get('pveSmartAmmo', False), report=False)
+                self.pveSupplyRetreat.SetChecked(prefs.get('pveSupplyRetreat', False), report=False)
+                self.pveCapRetreat.SetChecked(prefs.get('pveCapRetreat', False), report=False)
+                self.pveRecoveryResume.SetChecked(prefs.get('pveRecoveryResume', False), report=False)
+                self.pveAvoidOccupied.SetChecked(prefs.get('pveAvoidOccupied', False), report=False)
+                self.pveReserveAnomaly.SetChecked(prefs.get('pveReserveAnomaly', False), report=False)
+                self.pveRequireNativeCompletion.SetChecked(prefs.get('pveRequireNativeCompletion', False), report=False)
+                self.pveAnomalyWaitSeconds.SetValue(prefs.get('pveAnomalyWaitSeconds', 0), docallback=False)
+                self.pveAnomalyAllowNames.SetValue(prefs.get('pveAnomalyAllowNames', ''), docallback=False)
+                self.pveAnomalyDenyNames.SetValue(prefs.get('pveAnomalyDenyNames', ''), docallback=False)
+                self.pveReplaceDrones.SetChecked(prefs.get('pveReplaceDrones', True), report=False)
+                self.pveCapBooster.SetChecked(prefs.get('pveCapBooster', False), report=False)
+                self.pveAutoAmmo.SetChecked(prefs.get('pveAutoAmmo', False), report=False)
+                self.pveLockCount.SetValue(prefs.get('pveLockCount', 4), docallback=False)
+                self.pveAutoTank.SetChecked(prefs.get('pveAutoTank', False), report=False)
+                self.pveRepairThreshold.SetValue(prefs.get('pveRepairThreshold', 80), docallback=False)
+                self.pveCapReserve.SetValue(prefs.get('pveCapReserve', 25), docallback=False)
                 self._pveFleetID, self._pveAnchorID = prefs.get('pveFleetID', 0), prefs.get('pveAnchorID', 0)
                 self.LoadPVEFleets()
                 self._pveHomeStationID = prefs.get('pveHomeStationID', 0)
@@ -2588,6 +2745,7 @@ def _am_build_window_class():
                 for key in prefs['ores']:
                     if key not in self._selected:
                         self._selected.append(key)
+                self.autoPropulsion.SelectItemByValue(prefs.get('autoPropulsion', 'off'))
                 for key, widget in self._toggles.items():
                     widget.SetChecked(prefs.get(key, key in ('recallDrones', 'defenseShieldEnabled', 'actionNotifications')), report=False)
                 self.boosterCompressToggle.SetChecked(prefs.get('compress', False), report=False)
@@ -2611,6 +2769,8 @@ def _am_build_window_class():
                 self.transportStationDetails.text = self.StationDescription(self._transportStationResult)
                 transportStorage = response.get('transportStorage')
                 self.LoadStorageChoice(self.transportStorageEdit, prefs.get('transportStorageKey', 'personal'), transportStorage)
+                self.miningBeltSearch.SetChecked(prefs.get('miningBeltSearch', False), report=False)
+                self.miningBeltDelay.SetValue(prefs.get('miningBeltDelay', 10), docallback=False)
                 self.oreModeEdit.SelectItemByValue(prefs.get('oreMode', 'unload' if prefs.get('haulEnabled') else 'leave'))
                 self.UpdateOreModeHint()
                 self.jettisonAbandon.SetChecked(prefs.get('jettisonAbandon', False), report=False)
@@ -2651,7 +2811,7 @@ def _am_build_window_class():
 
         def Poll(self):
             while self.ValidCharacter():
-                _am_blue.pyos.synchro.SleepWallclock(2500)
+                _am_blue.pyos.synchro.SleepWallclock(2500 if self._enabled or self._page == 'statistics' else 10000)
                 if self.ValidCharacter() and not self._busy:
                     self.Refresh(False)
                     self._statsTicks += 1
@@ -2664,7 +2824,10 @@ def _am_build_window_class():
             self._busy = True
             editSerial = self._editSerial
             try:
-                response = self.Request('AutoMiningGetState', not bool(self._catalog))
+                args = (not bool(self._catalog),)
+                if self._job == 'pve' and self.pveMode.GetValue() == 'mission':
+                    args += (True,)
+                response = self.Request('AutoMiningGetState', *args)
                 if self.ValidCharacter():
                     self.ShowResponse(response, replaceDraft and editSerial == self._editSerial)
                     if replaceDraft and editSerial == self._editSerial:
@@ -2873,11 +3036,12 @@ def _am_build_window_class():
 
         def ReadSettings(self):
             prefs = dict((key, bool(widget.GetValue())) for key, widget in self._toggles.items())
-            prefs.update(ores=list(self._selected), order=self.orderEdit.GetValue(), surveySeconds=self.timerEdit.GetValue(),
+            prefs.update(autoPropulsion=self.autoPropulsion.GetValue(), ores=list(self._selected), order=self.orderEdit.GetValue(), surveySeconds=self.timerEdit.GetValue(),
                          mineDroneOrder=self.mineDroneOrderEdit.GetValue(), mineDroneMode=self.mineDroneModeEdit.GetValue(),
                          droneGroupKey=self.droneGroupEdit.GetValue() or '',
                          ratMiningGroupKey=self.ratMiningGroupEdit.GetValue() or '',
                          ratFighterGroupKey=self.ratFighterGroupEdit.GetValue() or '',
+                         miningBeltSearch=bool(self.miningBeltSearch.GetValue()), miningBeltDelay=self.miningBeltDelay.GetValue(),
                          haulEnabled=self.oreModeEdit.GetValue() == 'unload', oreMode=self.oreModeEdit.GetValue(),
                          haulThreshold=self.haulThresholdEdit.GetValue(), jettisonAbandon=bool(self.jettisonAbandon.GetValue()),
                          stackOreHold=bool(self.stackOreHold.GetValue()), stackFleetHangar=bool(self.stackFleetHangar.GetValue()),
@@ -2889,7 +3053,28 @@ def _am_build_window_class():
                          fuelEnabled=bool(self.fuelToggle.GetValue()), fuelUseCargo=bool(self.fuelCargo.GetValue()),
                          job=self._job, pickupStyle=self.pickupStyle.GetValue(),
                          pveFireMode=self.pveFireMode.GetValue(), pvePriority=self.pvePriority.GetValue(),
-                         pveMode=self.pveMode.GetValue(), pveFleetID=self._pveFleetID, pveAnchorID=self._pveAnchorID,
+                         pveMode=self.pveMode.GetValue(), pveAnomalyPolicy=self.pveAnomalyPolicy.GetValue(),
+                         pveAutoUnload=bool(self.pveAutoUnload.GetValue()), pveUnloadThreshold=self.pveUnloadThreshold.GetValue(),
+                         pveWaveWaitSeconds=self.pveWaveWait.GetValue(), pveReplaceDrones=bool(self.pveReplaceDrones.GetValue()),
+                         pveEwarPriority=bool(self.pveEwarPriority.GetValue()),
+                         pveSmartAmmo=bool(self.pveSmartAmmo.GetValue()),
+                         pveSupplyRetreat=bool(self.pveSupplyRetreat.GetValue()),
+                         pveCapRetreat=bool(self.pveCapRetreat.GetValue()),
+                         pveRecoveryResume=bool(self.pveRecoveryResume.GetValue()),
+                         pveAvoidOccupied=bool(self.pveAvoidOccupied.GetValue()),
+                         pveReserveAnomaly=bool(self.pveReserveAnomaly.GetValue()),
+                         pveRequireNativeCompletion=bool(self.pveRequireNativeCompletion.GetValue()),
+                         pveAnomalyWaitSeconds=self.pveAnomalyWaitSeconds.GetValue(),
+                         pveAnomalyAllowNames=self.pveAnomalyAllowNames.GetValue(),
+                         pveAnomalyDenyNames=self.pveAnomalyDenyNames.GetValue(),
+                         pveCapBooster=bool(self.pveCapBooster.GetValue()), pveAutoAmmo=bool(self.pveAutoAmmo.GetValue()),
+                         pveLockCount=self.pveLockCount.GetValue(), pveAutoTank=bool(self.pveAutoTank.GetValue()),
+                         pveRepairThreshold=self.pveRepairThreshold.GetValue(), pveCapReserve=self.pveCapReserve.GetValue(),
+                         pveMissionChainLimit=self.pveMissionChainLimit.GetValue(),
+                         pveMissionUseGates=bool(self.pveMissionUseGates.GetValue()),
+                         pveMissionReturnMode=self.pveMissionReturnMode.GetValue(),
+                         pveMissionMaxJumps=self.pveMissionMaxJumps.GetValue(),
+                         pveFleetID=self._pveFleetID, pveAnchorID=self._pveAnchorID,
                          pveHomeStationID=self._pveHomeStationID, pveMaxJumps=self.pveMaxJumps.GetValue(),
                          pveAmmoRestock=bool(self.pveAmmoRestock.GetValue()), pveAmmoTargets=dict(self._pveAmmoTargets),
                          pveAmmoSourceKey=self.pveAmmoSource.GetValue() or 'personal',
@@ -2918,6 +3103,9 @@ def _am_build_window_class():
             editSerial = self._editSerial
             try:
                 prefs = self.ReadSettings()
+                missionStart = start and self._job == 'pve' and prefs['pveMode'] == 'mission'
+                missionKey = self.pveMissionChoice.GetValue() if missionStart else None
+                boardedShip = session.shipid if missionStart else None
                 if (self._job == 'mining' and prefs['haulEnabled'] or prefs['defenseEnabled']) and (not self._stationID or not self.storageEdit.GetValue()):
                     raise RuntimeError(_am_tr('Choose a station and unload storage before enabling hauling or Defense.'))
                 if self._job == 'hauling' and (start or self._savedJob == 'hauling' and self._enabled) and prefs['transportEnabled'] and (not self._transportStationID or not self.transportStorageEdit.GetValue()):
@@ -2939,7 +3127,10 @@ def _am_build_window_class():
                 if editedDuringSave:
                     self._revision = response['revision']
                 if start:
-                    response = self.Request('AutoMiningControl', 'on')
+                    if missionStart and session.shipid != boardedShip:
+                        raise RuntimeError(_am_tr('Active ship changed. Press Start again.'))
+                    args = ('on', missionKey) if missionKey else ('on',)
+                    response = self.Request('AutoMiningControl', *args)
                     self.ShowResponse(response)
                 if editedDuringSave:
                     self.SetNotice(_am_tr('Earlier changes saved. You have further unsaved changes.'))

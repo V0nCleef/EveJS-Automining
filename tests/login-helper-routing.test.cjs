@@ -34,6 +34,7 @@ function fixture({ backend = "native", receipt = null, mining = true, pending = 
       supportsRoot: () => capable,
       createDelivery: () => { calls.push(["prepare-source"]); if (preparationFailure) throw Error("fixture payload refused"); return {}; },
     };
+    if (name === "./lib/pveRecovery") return require("../lib/pveRecovery");
     if (name === "./lib/settings") return { surveySeconds: value => value || 30 };
     if (name === "./lib/statePaths") return { migrateState: () => calls.push(["migrate"]) };
     if (name === "./lib/miningCompatibility") return { supportsMiningSource: () => mining };
