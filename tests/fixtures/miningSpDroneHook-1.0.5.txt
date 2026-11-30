@@ -1,0 +1,15 @@
+  // Mining SP: only after a carried ore load was successfully deposited.
+  if (load.yieldKind === "ore" && load.quantity > 0 && load.ledgerEvent && !result.duplicate) {
+    try {
+      const extractionID = load.ledgerEvent.extractionID;
+      const cycleMs = Number(extractionID.slice(extractionID.lastIndexOf(":") + 1));
+      const payout = lazyRequire("../mining/miningSpRewards").awardOre({
+        characterID: load.characterID, shipID: Number(load.shipID),
+        moduleID: Number(droneEntity.itemID), cycleMs,
+        quantity: load.quantity, unitVolume: requiredVolume / load.quantity, source: "drone",
+      });
+      if (!payout.success) log.warn(`[Mining SP] drone award refused: ${payout.errorMsg || "save failed"}`);
+    } catch (error) {
+      log.warn(`[Mining SP] drone award error: ${error.message}`);
+    }
+  }

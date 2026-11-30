@@ -20,6 +20,7 @@ const { createStatistics } = require("./lib/statistics");
 const { createActivity } = require("./lib/activity");
 const { installManualModuleStops } = require("./lib/manualModules");
 const { migrateState } = require("./lib/statePaths");
+const { readSaveOptions } = require("./lib/persistence");
 const key = Symbol.for("evejs.automining.loader.v1");
 function canonical(file) { return process.platform === "win32" ? path.resolve(file).toLowerCase() : path.resolve(file); }
 function install(root = path.resolve(__dirname, "../..")) {
@@ -55,18 +56,31 @@ function install(root = path.resolve(__dirname, "../..")) {
       else console.error("[AutoMining] Login companion registration unavailable; HUD remains unready.");
     }
   } catch (error) {
-    console.error("[AutoMining] Login companion could not be prepared; server startup preserved.");
+    console.error(`[AutoMining] Login companion could not be prepared; server startup preserved: ${String(error?.message || error).slice(0, 300)}`);
   }
   let mining = null;
-  const preferences = createPreferences(state.players);
+  const saveOptions = readSaveOptions(root);
+  const preferences = createPreferences(state.players, saveOptions);
+  const gameStorePath = path.join(root, "server/src/gameStore/index.js");
   const destinations = createHaulDestinations(root);
-  const loadNative = name => require(path.join(root, "server/src", name));
+  // Cache only path construction, not exports: other mods can own module hooks.
+  const nativePaths = new Map();
+  const loadNative = name => {
+    let filename = nativePaths.get(name);
+    if (!filename) { filename = path.join(root, "server/src", name); nativePaths.set(name, filename); }
+    return require(filename);
+  };
   const typeCache = new Map();
+  const MAX_TYPE_CACHE = 8192;
   const typeInfo = id => {
-    if (!typeCache.has(id)) typeCache.set(id, loadNative("services/inventory/itemTypeRegistry.js").resolveItemByTypeID(id));
+    if (!typeCache.has(id)) {
+      if (typeCache.size >= MAX_TYPE_CACHE) typeCache.delete(typeCache.keys().next().value);
+      typeCache.set(id, loadNative("services/inventory/itemTypeRegistry.js").resolveItemByTypeID(id));
+    }
     return typeCache.get(id);
   };
   const statistics = createStatistics(state.statistics, {
+    saveIntervalMs: saveOptions.saveIntervalMs,
     typeVolume: id => Number(typeInfo(id)?.volume) || 0,
     isDroneType: id => Number(typeInfo(id)?.categoryID) === 18,
     getFleet: id => loadNative("services/fleets/fleetRuntime.js").getFleetForCharacter(id),
@@ -76,6 +90,7 @@ function install(root = path.resolve(__dirname, "../..")) {
   const activity = createActivity();
   const controller = createController(() => mining?.__autoMiningBridge, () => require(path.join(root, "server/src/space/runtime.js")), console.error, preferences, createCompression(root), destinations,
     createCrystalManager(nativeCrystalOperations(root)), root, { statistics, activity,
+      fleetGroupsFilename: state.fleetGroups, saveIntervalMs: saveOptions.saveIntervalMs, travelOptions: saveOptions.travel,
       characterName: id => loadNative("services/character/characterState.js").peekCharacterRecord(id)?.characterName,
       getFleet: id => loadNative("services/fleets/fleetRuntime.js").getFleetForCharacter(id),
       getSession: id => loadNative("services/chat/sessionRegistry.js").findSessionByCharacterID(id),
@@ -85,12 +100,31 @@ function install(root = path.resolve(__dirname, "../..")) {
         return !!(member && (member.job & constants.FLEET_JOB_CREATOR));
       },
     });
+  const flushers = [preferences.flush, statistics.flush, controller.flushFleetGroups];
+  function flushSavedState() {
+    const errors = [];
+    for (const flush of flushers) {
+      try { flush(); }
+      catch (error) { errors.push(error); }
+    }
+    if (errors.length) throw new AggregateError(errors, errors.map(error => error.message).join(", "));
+  }
+  let shutdownHookRegistered = false;
+  function registerSaveShutdown(gameStore) {
+    if (shutdownHookRegistered) return true;
+    if (typeof gameStore?.registerShutdownHook !== "function") return false;
+    gameStore.registerShutdownHook("automining-saved-state", flushSavedState);
+    shutdownHookRegistered = true;
+    return true;
+  }
+  registerSaveShutdown(require.cache[gameStorePath]?.exports);
   const departure = createNativeDeparture(root, controller);
   controller.setReinforcementAttackAvailable?.(false);
   if(combatAlreadyLoaded)console.warn("[AutoMining] Automatic reinforcement calls unavailable: native damage loaded before this mod. Manual calls and jobs remain available.");
   departure.transportArrival = createTransportArrival(controller);
   controller.setDepartureGuard(departure);
   const targets = new Map([
+    [canonical(gameStorePath), "gameStore"],
     [canonical(miningPath), "mining"],
     [canonical(path.join(root, "server/src/services/chat/chatCommands.js")), "commands"],
     [canonical(path.join(root, "server/src/_secondary/chat/chatRuntime.js")), "plain"],
@@ -104,7 +138,8 @@ function install(root = path.resolve(__dirname, "../..")) {
   const seen = new WeakSet();
   const statsSeen = new WeakSet();
   function installStatistics(exports, target) {
-    if (!exports || !["function", "object"].includes(typeof exports) || statsSeen.has(exports)) return;
+    if (!exports || !["function", "object"].includes(typeof exports)) return false;
+    if (statsSeen.has(exports)) return true;
     if (target === "miningLedger") {
       if (!statistics.attachLedger(exports)) throw Error("[AutoMining] Mining statistics could not attach to the native ledger.");
     } else if (target === "combatDamage") {
@@ -115,7 +150,7 @@ function install(root = path.resolve(__dirname, "../..")) {
         // This optional metric must never disable jobs or native damage. Empty
         // circular exports can be tried again after their compilation completes.
         combatUnavailable("could not attach to native damage commits.");
-        return;
+        return false;
       }
       // Attach before native consumers destructure this export, immediately
       // after the existing statistics hook. Native results and errors stay exact.
@@ -149,8 +184,9 @@ function install(root = path.resolve(__dirname, "../..")) {
         }
         return result;
       };
-    } else return;
+    } else return false;
     statsSeen.add(exports);
+    return true;
   }
   function installMovement(exports) {
     if (seen.has(exports)) return;
@@ -183,16 +219,19 @@ function install(root = path.resolve(__dirname, "../..")) {
   const previousLoad = Module._load;
   Module._load = function(request, parent, isMain) {
     const exports = previousLoad.apply(this, arguments);
-    if (!exports || !["object", "function"].includes(typeof exports) || Module.isBuiltin(request)) return exports;
+    if (!exports || !["object", "function"].includes(typeof exports) || Module.isBuiltin(request) || seen.has(exports)) return exports;
     let target;
     try {
       const loadedPath = canonical(Module._resolveFilename(request, parent, isMain));
       target = targets.get(loadedPath);
     } catch { return exports; }
     if (!target || seen.has(exports)) return exports;
+    if (target === "gameStore") {
+      if (registerSaveShutdown(exports)) seen.add(exports);
+      return exports;
+    }
     if (target === "miningLedger" || target === "clientSession" || target === "combatDamage") {
-      installStatistics(exports, target);
-      seen.add(exports);
+      if (installStatistics(exports, target)) seen.add(exports);
       return exports;
     }
     if (target === "scanService" && exports.prototype?.Handle_perform_scan) {
@@ -224,6 +263,10 @@ function install(root = path.resolve(__dirname, "../..")) {
     seen.add(exports);
     return exports;
   };
+  process.once?.("exit", () => {
+    try { flushSavedState(); }
+    catch (error) { console.error(`[AutoMining] Final save failed: ${error.message}`); }
+  });
   globalThis[key] = { active: true, controller, delivery, statistics };
   console.log(`[AutoMining] v${require("./evejs-launcher.mod.json").version} loaded. !AutoMining on | off | ore,ore | clear | nearest | furthest | largest | smallest (GM clients can also use /AutoMining)`);
   return globalThis[key];

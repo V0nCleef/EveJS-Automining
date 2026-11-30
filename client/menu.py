@@ -40,18 +40,46 @@ def _legacy_commands():
     return None
 
 
+def _character():
+    # The shared registry owns the current session; the adapter namespace can
+    # retain the login-time session object after a character transition.
+    session = getattr(mods, 'session', None) or getattr(_owner(), 'session', None) or getattr(_builtins, 'session', None) or globals().get('session')
+    return getattr(session, 'charid', None)
+
+
+def _notice(message):
+    try:
+        from player_messaging.client.ui_message import message_player
+        message_player(message)
+    except Exception:
+        print(message)
+
+
 def available():
-    return _ready_owner() is not None or _legacy_commands() is not None
+    # The registration is an entry point, not a readiness indicator. Keeping it
+    # visible while a character is logged in allows diagnosis and manual retry.
+    return _ready_owner() is not None or _legacy_commands() is not None or bool(_character())
 
 
 def open_window():
     owner = _ready_owner()
     if owner is not None:
         owner.OnAutoMiningOpen()
-    else:
-        commands = _legacy_commands()
-        if commands is not None:
-            commands.OnAutoMiningOpen()
+        return
+    commands = _legacy_commands()
+    if commands is not None:
+        commands.OnAutoMiningOpen()
+        return
+    if not _character():
+        return
+    owner = _owner()
+    try:
+        if owner is not None and callable(getattr(owner, 'request_open', None)) and owner.request_open():
+            _notice('AutoMining is connecting. The window will open when ready.')
+            return
+    except Exception:
+        print('AUTOMINING_MENU:RETRY_FAILED')
+    _notice('AutoMining is not ready. Enable the mod, restart Game and launch the client through EVEJS Launcher. Check the Game and client logs for AutoMining errors.')
 
 
 registration = mods.register('automining', {
@@ -61,6 +89,7 @@ registration = mods.register('automining', {
     'zh_CN': u'\u81ea\u52a8\u91c7\u77ff', 'ja': u'\u81ea\u52d5\u63a1\u6398',
     'ko': u'\uc790\ub3d9 \ucc44\uad74',
 }, open_window, is_available=available, api_version=1)
+print("AUTOMINING_MENU:REGISTERED")
 
 
 def cleanup():

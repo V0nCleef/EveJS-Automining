@@ -1,0 +1,107 @@
+{
+  "workload": "10000 unready fleet ticks + 10000 deliberately failing controller ticks + 10000 unchanged preference saves (write counts only)",
+  "runs": 5,
+  "node": "v22.16.0",
+  "original": {
+    "cpuMs": 311.198,
+    "identityReads": 501,
+    "initAttempts": 10000,
+    "errorLogs": 10000,
+    "earlyWrites": 1,
+    "totalWrites": 1
+  },
+  "optimized": {
+    "cpuMs": 6.709,
+    "identityReads": 0,
+    "initAttempts": 200,
+    "errorLogs": 17,
+    "earlyWrites": 0,
+    "totalWrites": 1
+  },
+  "samples": {
+    "original": [
+      {
+        "cpuMs": 311.84,
+        "identityReads": 501,
+        "initAttempts": 10000,
+        "errorLogs": 10000,
+        "earlyWrites": 1,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 311.198,
+        "identityReads": 501,
+        "initAttempts": 10000,
+        "errorLogs": 10000,
+        "earlyWrites": 1,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 299.981,
+        "identityReads": 501,
+        "initAttempts": 10000,
+        "errorLogs": 10000,
+        "earlyWrites": 1,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 369.137,
+        "identityReads": 501,
+        "initAttempts": 10000,
+        "errorLogs": 10000,
+        "earlyWrites": 1,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 290.17,
+        "identityReads": 501,
+        "initAttempts": 10000,
+        "errorLogs": 10000,
+        "earlyWrites": 1,
+        "totalWrites": 1
+      }
+    ],
+    "optimized": [
+      {
+        "cpuMs": 20.762,
+        "identityReads": 0,
+        "initAttempts": 200,
+        "errorLogs": 17,
+        "earlyWrites": 0,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 6.53,
+        "identityReads": 0,
+        "initAttempts": 200,
+        "errorLogs": 17,
+        "earlyWrites": 0,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 6.709,
+        "identityReads": 0,
+        "initAttempts": 200,
+        "errorLogs": 17,
+        "earlyWrites": 0,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 6.975,
+        "identityReads": 0,
+        "initAttempts": 200,
+        "errorLogs": 17,
+        "earlyWrites": 0,
+        "totalWrites": 1
+      },
+      {
+        "cpuMs": 6.34,
+        "identityReads": 0,
+        "initAttempts": 200,
+        "errorLogs": 17,
+        "earlyWrites": 0,
+        "totalWrites": 1
+      }
+    ]
+  }
+}

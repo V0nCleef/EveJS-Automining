@@ -5,6 +5,8 @@ function fixture(){
   const controller={snapshot:()=>({enabled:true,job:'pve'}),
     pvePlan:(session,raw)=>{calls.push(['plan',session,raw]);if(raw===null)throw Error('Invalid PVE action.');return {pve:{job:null}};},
     pveAction:(session,id,action,raw)=>{calls.push(['action',session,id,action,raw]);return {job:{id,nonce:'current'}};},
+    pveMissionPreview:(session,requested)=>requested ? {missions:[{title:'Rogue Drone Harassment',key:'5:12:700'}]} : null,
+    command:(session,payload)=>{calls.push(['command',session,payload]);return 'Started';},
     pveFleets:()=>[{fleetID:7}],reinforcementCall:()=>({status:'Waiting'}),
     pveHeartbeat:(session,id)=>{calls.push(['heartbeat',session,id]);return true;},
     pveAmmoGroups:(session,raw)=>{calls.push(['groups',session,raw]);return {pveAmmo:{ready:true}};},
@@ -29,4 +31,16 @@ test('readonly per-job preview returns target fields and revision without changi
   const f=fixture(),result=JSON.parse(f.rpc.Handle_AutoMiningJobProfile([{type:'wstring',value:'pve'}],f.session));
   assert.deepEqual(result.fields,['pveDronesEnabled']);assert.equal(result.settings.pveDronesEnabled,false);assert.equal(result.revision,4);assert.equal(result.enabled,true);
   assert.deepEqual(f.calls,[['profile',f.session,'pve']]);assert.deepEqual(JSON.parse(f.rpc.Handle_AutoMiningPVEFleets([],f.session)).pveFleets,[{fleetID:7}]);
+});
+test('accepted mission preview is read-only and the optional Start key is exact and bounded',()=>{
+  const f=fixture();
+  const preview=JSON.parse(f.rpc.Handle_AutoMiningGetState([false,true],f.session));
+  assert.equal(preview.pveMissions.missions[0].title,'Rogue Drone Harassment');
+  assert.deepEqual(f.calls,[]);
+  for(const key of ['', '5:12', '0:12:700', '1'.repeat(60)]){
+    assert.equal(JSON.parse(f.rpc.Handle_AutoMiningControl(['on',key],f.session)).success,false);
+  }
+  assert.deepEqual(f.calls,[]);
+  assert.equal(JSON.parse(f.rpc.Handle_AutoMiningControl(['on',Buffer.from('5:12:700')],f.session)).success,true);
+  assert.deepEqual(f.calls,[['command',f.session,{action:'on',missionKey:'5:12:700'}]]);
 });

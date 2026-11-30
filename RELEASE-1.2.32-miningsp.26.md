@@ -1,0 +1,36 @@
+# AutoMining 1.2.32-miningsp.26 — PvE Phase 1: Combat sustainment and recovery
+
+Local Windows-native compatibility revision of the supplied .25 Overnight Reliability package, targeting EVEJS 261126.2. The original mining, SP compatibility, missions, combat, anomaly, hauling, boosting, fleet, client delivery and data persistence functionality is retained. No vendor-source overwrite or database schema change is introduced. Existing compatibility gates are unchanged. New behavior is opt-in; all five flags default off.
+
+## Configure
+
+Select PvE in the in-game AutoMining HUD. The five new settings are also declared in the Launcher profile settings. For Launcher changes, use Apply Launcher settings and reconnect; unchanged profiles do not replace later HUD choices. Settings travel via both login and legacy client preparation paths. All five controls are included in the existing per-job profile save/restore and settings search.
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `pveEwarPriority` | false | Prefer hostile NPCs with explicit electronic warfare labels in native type metadata. Warp disruption/scrambling, neutralization/jamming, webbing/damping/disruption in that order. It is not a comprehensive live EWAR detector; many actual EWAR ships lack explicit labels. Existing valid repeating weapon cycles are not interrupted. |
+| `pveSmartAmmo` | false | With existing `pveAutoAmmo` enabled, use native raw DPS to rank usable compatible fallback charges when every bank member is empty and preferred stock is unavailable. Configured ammunition remains preferred; loaded banks and pending cycles are not changed. This does not claim NPC resistance or damage-application optimization. |
+| `pveSupplyRetreat` | false | A verified public nullsec anomaly with hostiles and unavailable combat supplies for 20 seconds triggers same-system station recovery. Pending reloads and unknown inventory identity do not count as confirmed shortages. |
+| `pveCapRetreat` | false | A verified public nullsec anomaly with hostiles and capacitor at/below the existing `pveCapReserve` for 20 seconds triggers recovery. Only explicit finite native capacitor data is accepted. Low-capacitor trips remain docked for manual assessment. |
+| `pveRecoveryResume` | false | Optional auto-resume after verified ammunition restock. Requires supply retreat, selected same-system NPC station, enabled docked ammo restock, compatible configured positive cargo targets, usable loaded weapon, no pending reload or transfer error. This does not authorize an automatic restart after Defense/low capacitor. |
+
+## Recovery behavior
+
+- In Return to station, select a reachable NPC station in the current system. In PvE Ammo, select your permitted stock source and set positive cargo targets. Use native inventory access, capacity and receipt checks already present in the addon. Load suitable weapons and put spares in your selected native drone group before starting.
+- Check shortages at most once every five seconds. Require a continuous 20-second observation span; long gaps and cleared grids reset the watch. No new periodic timer or persistence file.
+- Reuse the existing scoped anomaly station-navigation grant, bounded warp/dock attempts, drone recall checks and five-minute trip deadline. Warp scrambling, docking restrictions, unavailable station, disconnected client or failed navigation can still prevent escape; do not leave valuable ships unattended before live verification.
+- At the verified station, the existing authenticated PvE poll or scene tick can drive the same bounded ammo service (at most every five seconds). Stock must be confirmed, not merely requested. Failed receipts/source access stop automation at the station. Wait at most 60 seconds for stock; keep the ship docked on failure or when resume is disabled. If no stock targets are set, stay docked for manual recovery. Low capacitor always requires manual resume.
+- Optional resume waits at least 10 seconds at the station; rechecks stock at authorization; revalidates the original anomaly after undocking. An incomplete site is never marked completed for retreat. If readiness changes during undock authorization, return to the recovery phase rather than authorizing undock. At most one automatic return to an interrupted site and three normal recovery trips per run; an additional final dock-only trip prevents stopping in a hostile grid solely because the recovery cap has been reached. No automatic resume of that final trip.
+- Existing shield/armor Defense takes precedence, remains manual-resume, and retains native restrictions. Existing fitted tank activation, capacitor booster single-cycle behavior, and native drone replacement are preserved.
+
+## Deliberate scope limits
+
+No verified station repair service, market purchase, station drone-bay resupply/group-assignment or NPC resistance contract is bundled in the .25 archive. No speculative mutation APIs were added. Automatic station repairs, purchases (ammo/drone/cap booster charges), hangar-to-bay drone restocking, separate cap booster charge reload, true resistance-based ammo selection, and private mission/multi-system recovery remain unimplemented. Existing manual repair, native local repair modules, cargo ammo restock, spares from the selected drone group and mission return flows remain available. New EWAR priority and fallback ammo apply to existing PvE combat modes, while the new station recovery is explicitly limited to verified public same-system nullsec anomalies. The full EVEJS native source and installed mod collection were not supplied.
+
+## Verification
+
+Node v22.16.0 on Linux: 600 passing selected fixture tests, 0 failures in the runnable checks, 4 native/other-mod fixture skips. Eight native fixture-dependent test files plus one native Mining SP source test were not included in the final local pass due to missing fixtures; the initial broad run explicitly reported these missing inputs. A helper test fixture was extended for the newly required module, and the historical manifest assertion updated to .26. The targeted suite (170 pass) overlaps the broad test count; do not add it to the 600. HUD stand-in, Python PvE client/deployment/space-readiness tests, all nine-language localization checks, and actual bundled login source generation passed. Generated login provider source 233403 bytes for the qualification token (below 256 KiB provider cap); full native packet composition still needs verification. Windows client, real repair/purchase APIs, live combined-mod and unattended performance tests remain pending. No CI/CD or upstream writes.
+
+## Install
+
+Stop EVEJS Game and exit clients. Back up the existing addon, `config/automining-server.json`, `_local/automining`, and the existing client preparation receipts. Upgrade the existing `automining` package using Launcher (do not activate two copies). Import the .26 ZIP, enable the mod, refresh/prepare the client profile, and reconnect. Do not manually rename or remove the loader or overwrite client patches. Use the previous .25 archive to roll back, preserving server state and respecting Launcher cleanup/recovery. Start with EWAR priority and compatible fallback ammo; enable supply retreat after verifying navigation to a station. Leave auto-resume off until manual supervised stock/return checks pass.

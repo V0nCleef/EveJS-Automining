@@ -50,9 +50,10 @@ registry = framework.Registry([
 framework._registry = registry
 owner = Owner(42)
 builtins._evejs_automining_login_v1 = owner
+builtins.session = framework.session
 registry.tick()
 assert set(registry.entries) == {'automining', 'other.mod'}
-assert [row[1] for row in registry.usable()] == ['other.mod']
+assert [row[1] for row in registry.usable()] == ['automining', 'other.mod']
 assert owner.opens == 0, 'Registration must not open the HUD'
 owner.ready = True
 registry.refresh()
@@ -85,7 +86,7 @@ for language in ('EN', 'DE', 'FR', 'ES', 'IT', 'RU', 'ZH', 'JA', 'KO'):
     assert displayed and (language == 'EN' or displayed != 'AutoMining')
 
 framework.session.charid = 43
-assert 'automining' not in [row[1] for row in registry.usable()]
+assert 'automining' in [row[1] for row in registry.usable()]
 replacement = Owner(43)
 replacement.ready = True
 builtins._evejs_automining_login_v1 = replacement
@@ -98,6 +99,7 @@ assert set(registry.entries) == {'automining', 'other.mod'}
 registry.close()
 assert not registry.entries and registry.menus.closed
 del builtins._evejs_automining_login_v1
+del builtins.session
 print('PASS: actual public registry accepts AutoMining; readiness, existing opener, nine labels, duplicate registration, isolated cleanup and character/relogin lifecycle work.')
 
 

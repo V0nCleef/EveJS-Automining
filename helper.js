@@ -9,9 +9,11 @@ const { supportsMiningSource } = require("./lib/miningCompatibility");
 const ACTIONS = new Set(["install", "recover", "verify", "prepare_profile", "prepare_disable", "prepare_remove"]);
 function deliveryReport(request, result, method) {
   const features = String(process.env.EVEJS_LAUNCHER_HELPER_FEATURES || "").split(",");
-  if (features.includes("client-preparation-v1") && result.success && ["install", "recover"].includes(request.action)) {
-    result.clientPreparation = { mode: "verify-install", legacyVersions: ["1.0.6"] };
-  }
+  // clientPreparation requests persistent cross-installation client repair enrollment.
+  // The Launcher requires a stable declared GitHub update identity for this feature.
+  // This unofficial compatibility build intentionally has no `updates` metadata:
+  // never claim enrollment here, even if the host advertises client-preparation-v1.
+  // Ordinary explicit install/verify/prepare_profile and clientScriptDelivery remain intact.
   // Older Launchers reject unknown reply fields. Report only when the host opts in.
   if (features.includes("client-script-delivery-v1") && result.success) {
     result.clientScriptDelivery = ["prepare_disable", "prepare_remove"].includes(request.action) ? "none" : method;
@@ -25,6 +27,8 @@ function profileEnvironment(request) {
     survey: p.survey === true, surveySeconds: surveySeconds(p.surveySeconds) };
   const file = request.profile?.modDataRoot && path.join(request.profile.modDataRoot, "preferences.json");
   const stored = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
+  if (p.autoPropulsion !== undefined || p.pveLoot !== undefined) { prefs.autoPropulsion = p.autoPropulsion || "off"; prefs.pveLoot = p.pveLoot === true; }
+  for(const key of require("./lib/pveRecovery").FLAGS)if(p[key]!==undefined){if(typeof p[key]!=="boolean")throw Error("Invalid PvE recovery preference: "+key);prefs[key]=p[key];}
   prefs.surveyDefaulted = !Object.prototype.hasOwnProperty.call(stored, "survey");
   return JSON.stringify(prefs);
 }

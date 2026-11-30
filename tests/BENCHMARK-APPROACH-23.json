@@ -1,0 +1,33 @@
+{
+  "node": "v22.16.0",
+  "workload": "300 approach plans, 5000 asteroids, 3 mining modules; synthetic adapter; heap growth sampled, not retained RAM",
+  "runs": 5,
+  "focused": {
+    "baseline": {
+      "cpuMs": 603.34,
+      "compatibilityChecks": 4500300,
+      "followOrders": 1,
+      "sampledHeapGrowthBytes": 12477920
+    },
+    "updated": {
+      "cpuMs": 12.127,
+      "compatibilityChecks": 1200,
+      "followOrders": 1,
+      "sampledHeapGrowthBytes": 300936
+    }
+  },
+  "replanning": {
+    "baseline": {
+      "cpuMs": 601.571,
+      "compatibilityChecks": 4500300,
+      "followOrders": 1,
+      "sampledHeapGrowthBytes": 12465360
+    },
+    "updated": {
+      "cpuMs": 39.873,
+      "compatibilityChecks": 1200,
+      "followOrders": 1,
+      "sampledHeapGrowthBytes": 16442728
+    }
+  }
+}

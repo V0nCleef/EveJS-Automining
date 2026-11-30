@@ -64,7 +64,7 @@ print('PASS: all authored HUD translations, dynamic statuses and per-client lang
 
 # Authored Jobs, PVE and fleet statuses must exist in every catalogue.
 import re
-for filename in ('lib/pve.js','lib/pveDeployment.js','lib/pveAmmo.js','lib/fleetGroups.js','lib/fleetOre.js','client/pve.py'):
+for filename in ('lib/beltSearch.js','lib/pve.js','lib/pveDeployment.js','lib/pveAmmo.js','lib/fleetGroups.js','lib/fleetOre.js','client/pve.py'):
     source=(root/filename).read_text(encoding='utf8')
     fixed=set(re.findall(r'[\"\']([A-Z][^\"\'\n]{5,}[.!?:])[\"\']',source))
     assert not fixed-set(catalog), (filename,sorted(fixed-set(catalog)))
@@ -199,3 +199,4 @@ for language in ('de','fr','es','it','ru','zh','ja','ko'):
     value=bundle_scope['_am_tr']('Automatic range: %.0f m | Orbit setting: %.0f m | Weapons: %d',12000,8500,3)
     assert all(number in value for number in ('12000','8500','3'))
 print('PASS: escort idle/combat return explanation, highest-DPS range, requested orbit setting and idle status are complete in all nine emitted languages.')
+

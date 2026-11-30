@@ -60,7 +60,12 @@ for (const backend of ["native", "docker"]) {
 }
 cases.push({ name: "shared physical archive stays unchanged on Native/Docker profile preparation", passed: true });
 const installed = helper.execute(request("install"));
+assert.equal(installed.success, true);
+assert.equal(installed.state, "ready");
 assert.equal(installed.clientScriptDelivery, "login-handshake");
+// No stable update source in this unofficial build: optional enrollment must not be requested.
+assert.equal(Object.hasOwn(installed, "clientPreparation"), false);
+assert.equal(Object.hasOwn(helper.execute(request("prepare_profile")), "clientPreparation"), false);
 assert.equal(JSON.parse(fs.readFileSync(receiptFile)).status, "restored"); verifyZip(original);
 assert.equal(helper.execute(request("prepare_profile")).environment.AUTOMINING_CLIENT_DELIVERY, "login-v1");
 cases.push({ name: "explicit Docker install restores only owned entry and prepares login-v1", passed: true });

@@ -6,6 +6,62 @@ def _am_docked_location_id():
     return int(getattr(session, 'structureid', None) or getattr(session, 'stationid', None) or 0)
 
 
+class _AutoMiningDockRetry(object):
+    def __init__(self):
+        self.retryAt = 0
+        self.lastAttempt = None
+        self.distance = None
+        self.approaching = False
+
+    def local_target(self, station):
+        if (_am_docked_location_id() or not station or not station.get('systemID') or
+                getattr(session, 'solarsystemid', None) != station['systemID']):
+            return None
+        michelle = sm.GetService('michelle')
+        if michelle.InWarp():
+            return None
+        park = michelle.GetRemotePark()
+        ballpark = michelle.GetBallpark()
+        ball = ballpark.GetBall(station['stationID']) if ballpark else None
+        if park is None or ball is None:
+            return None
+        from eve.common.lib import appConst
+        if ball.surfaceDist >= appConst.minWarpDistance:
+            return None
+        return park, ball
+
+    def dock(self, worker, station, target):
+        if not worker.valid() or _am_docked_location_id():
+            return
+        if sm.GetService('autoPilot').GetState():
+            raise RuntimeError('Autopilot is already in use. Hauling paused.')
+        park, ball = target
+        # Blue wallclock ticks are 100 ns. Let the native docking approach
+        # finish while the ship is closing, then retry if it stops progressing.
+        now = _am_blue.os.GetWallclockTime()
+        reachedRange = (self.approaching and ball.surfaceDist <= 2500 and
+                        now - self.lastAttempt >= 50000000)
+        if self.approaching and self.distance is not None and self.distance - ball.surfaceDist >= 10:
+            self.distance = ball.surfaceDist
+            self.retryAt = now + 120000000
+        if not reachedRange and now < self.retryAt:
+            return
+        self.distance = ball.surfaceDist
+        self.approaching = False
+        self.lastAttempt = now
+        self.retryAt = now + 50000000
+        from eveexceptions import UserError
+        try:
+            dock = sm.RemoteSvc('structureDocking').Dock if station.get('kind') == 'structure' else park.CmdDock
+            sm.GetService('sessionMgr').PerformSessionChange('dock', dock, station['stationID'], worker.ship)
+        except UserError as error:
+            if error.msg == 'DockingApproach':
+                self.approaching = True
+                self.retryAt = now + 120000000
+            elif error.msg not in ('SessionChangeInProgress', 'SessionChangeAlreadyInProgress'):
+                raise
+
+
 class _AutoMiningHaul(object):
     def __init__(self, trip):
         self.id = trip['id']
@@ -19,6 +75,7 @@ class _AutoMiningHaul(object):
         self.autoOwned = False
         self.undockOwned = False
         self.cleaned = False
+        self.docking = _AutoMiningDockRetry()
 
     def valid(self):
         return (not self.cancelled and _am_haul_job is self and session.charid == self.character and
@@ -96,13 +153,14 @@ class _AutoMiningHaul(object):
                     return
                 station = trip['station']['stationID']
                 origin = trip['origin']['systemID']
+                localDock = self.docking.local_target(trip['station']) if phase == 'outbound' else None
                 if self.ownedRoute is not None:
-                    arrived = (self.routeArrived or self.ownedRoute == [station] and _am_docked_location_id() == station or
+                    arrived = (self.routeArrived or localDock is not None or self.ownedRoute == [station] and _am_docked_location_id() == station or
                                self.ownedRoute == [origin] and getattr(session, 'solarsystemid', None) == origin)
                     self.check_route(arrived, self.stage == phase and phase in ('outbound', 'inbound'))
                 if phase != self.stage:
                     self.stage = phase
-                    if phase == 'outbound':
+                    if phase == 'outbound' and localDock is None:
                         self.set_route(station)
                     elif phase == 'unloading':
                         self.routeArrived = True
@@ -149,6 +207,11 @@ class _AutoMiningHaul(object):
                         self.routeArrived = True
                         if self.autoOwned:
                             sm.GetService('autoPilot').SetOff()
+                if localDock is not None:
+                    if self.autoOwned:
+                        sm.GetService('autoPilot').SetOff()
+                        self.autoOwned = False
+                    self.docking.dock(self, trip['station'], localDock)
                 if phase == 'returning':
                     reached = self.request('position')
                     if reached.get('atOrigin'):

@@ -40,8 +40,8 @@ class Fixture:
             authorized=True;self.job['nonce']='n'+str(int(self.job['nonce'][1:])+1)
             self.job['grant']={'authorizeWarp':'authorizeWarp' if self.job.get('deployment') else 'warp','authorizeOrbit':'orbit'}.get(action,action)
             if action=='authorizeRoute':
-                destination=self.job.get('home') if self.job['phase']=='returning' else self.job.get('anchor') if self.job.get('deployment') else self.job['belt']
-                self.job['route']=dict(systems=payload['systems'],destinationID=destination.get('stationID') or destination['systemID'],destinationSystemID=destination['systemID'])
+                destination=self.job.get('home') if self.job['phase']=='returning' else self.job.get('anchor') if self.job.get('deployment') else self.job.get('mission') or self.job['belt']
+                self.job['route']=dict(systems=payload['systems'],destinationID=destination['systemID'],destinationSystemID=destination['systemID'])
         elif action=='warped':self.job['phase']='engaging'
         elif action in ('orbited','cancel'):self.job=None
         return json.dumps(dict(success=True,pve=dict(job=self.job,authorized=authorized)))
@@ -75,10 +75,56 @@ class PVETests(unittest.TestCase):
         self.assertIn(('orbit',(9,10000)),f.events)
         self.assertLess(next(i for i,e in enumerate(f.events) if e[:2]==('rpc','authorizeWarp')),next(i for i,e in enumerate(f.events) if e[0]=='warp'))
         self.assertEqual(sum(e[0]=='orbit' for e in f.events),1)
+    def test_anomaly_scan_warp_requires_exact_authorized_site_and_same_system(self):
+        f=Fixture('warpAnomaly');f.job['anomaly']=dict(systemID=300,targetID='ABC-101');f.worker.run()
+        self.assertIn(('warp',('scan','ABC-101'),dict(minRange=0,fleet=False)),f.events)
+        for system,allow in [(301,True),(300,False)]:
+            g=Fixture('warpAnomaly');g.job['anomaly']=dict(systemID=system,targetID='ABC-101');g.allow=allow;g.worker.run()
+            self.assertFalse(any(e[0]=='warp' for e in g.events))
     def test_denied_orbit_never_issues_movement(self):
         f=Fixture();f.allow=False;f.worker.run();self.assertFalse(any(e[0] in ('warp','orbit') for e in f.events))
+    def test_mission_uses_its_destination_and_jump_limit_without_belt_warp(self):
+        f=Fixture('routeMission');del f.job['belt']
+        f.job['mission']=dict(systemID=302,maxJumps=0)
+        with self.assertRaises(RuntimeError):
+            f.worker.set_route(302,f.job)
+        self.assertEqual(f.route,[99])
+        self.assertFalse(any(e[0]=='rpc' for e in f.events))
+        f.job['mission']['maxJumps']=1
+        def arrive(ms):
+            f.steps+=1
+            if f.autopilot:
+                f.session.solarsystemid=302;f.route=[];f.job['phase']='warpMission'
+            elif f.job['phase']=='warpMission':
+                f.job['phase']='engaging'
+            if f.steps>5:f.active=False
+        f.scope['_am_blue'].pyos.synchro.SleepWallclock=arrive
+        f.worker.run()
+        self.assertTrue(any(e[:2]==('rpc','authorizeGate') for e in f.events))
+        self.assertIn(('route',[302]),f.events)
+        self.assertIn(('orbit',(9,10000)),f.events)
+        self.assertFalse(any(e[0]=='warp' or e[:2]==('rpc','authorizeWarp') for e in f.events))
+        self.assertEqual(f.route,[99])
     def test_station_start_undocks_once(self):
         f=Fixture('undocking');f.session.stationid=600;f.worker.run();self.assertEqual(sum(e[0]=='undock' for e in f.events),1)
+    def test_mission_return_routes_to_the_agent_system_then_docks_at_its_station(self):
+        f=Fixture('returning');del f.job['belt']
+        f.job.update(mission=dict(systemID=300,maxJumps=1),home=dict(systemID=302,stationID=833))
+        def advance(ms):
+            f.steps+=1
+            if f.autopilot:
+                f.session.solarsystemid=302;f.route=[]
+            if f.steps>5:f.active=False
+        def dock(job):
+            self.assertEqual(f.session.solarsystemid,302)
+            f.events.append(('return_home',job['home']['stationID']))
+            f.job=None
+        f.scope['_am_blue'].pyos.synchro.SleepWallclock=advance
+        f.worker.return_home=dock
+        f.worker.run()
+        self.assertIn(('route',[302]),f.events)
+        self.assertIn(('return_home',833),f.events)
+        self.assertEqual(f.route,[99])
     def test_changed_target_before_authorization_or_ack_refreshes_without_cancelling(self):
         for changed_action in ('authorizeOrbit', 'orbited'):
             f=Fixture();original=f.AutoMiningPVEAction;changed=[]

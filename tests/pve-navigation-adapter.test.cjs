@@ -34,3 +34,5 @@ test('stale owned orbit retries before cancellation/native movement; manual mism
   f.controller.pveOrbitNavigation=()=>({allowed:true,skipped:false});assert.equal(f.service.Handle_CmdOrbit([200,10000],f.session),77);assert.deepEqual(f.events.map(row=>row[0]),['native']);
   const g=fixture();g.controller.pveOrbitNavigation=()=>({allowed:false,skipped:false});assert.equal(g.service.Handle_CmdOrbit([999,10000],g.session),77);assert.deepEqual(g.events.map(row=>row[0]),['cancel','native']);
 });
+
+test('scanner warp preserves the signature string and native arguments',()=>{const f=fixture();const args=[{type:'wstring',value:'scan'},{type:'wstring',value:'ABC-101'}];f.service.Handle_CmdWarpToStuff(args,f.session,{minRange:0,fleet:false});assert.deepEqual(f.events[0],['grant','warp',{warpType:'scan',targetID:NaN,scanTargetID:'ABC-101',minRange:0,fleet:false}]);assert.deepEqual(f.events.at(-1),['native','Handle_CmdWarpToStuff',args]);});

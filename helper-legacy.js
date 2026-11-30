@@ -91,6 +91,8 @@ function execute(request) {
       const settingsFile=request.profile?.modDataRoot && path.join(request.profile.modDataRoot,"preferences.json");
       const stored=settingsFile && fs.existsSync(settingsFile)?JSON.parse(fs.readFileSync(settingsFile,"utf8").replace(/^\uFEFF/,"")):{};
       prefs.surveyDefaulted=!Object.prototype.hasOwnProperty.call(stored,"survey");
+      if (p.autoPropulsion !== undefined || p.pveLoot !== undefined) { prefs.autoPropulsion = p.autoPropulsion || "off"; prefs.pveLoot = p.pveLoot === true; }
+      for(const key of require("./lib/pveRecovery").FLAGS)if(p[key]!==undefined){if(typeof p[key]!=="boolean")throw Error("Invalid PvE recovery preference: "+key);prefs[key]=p[key];}
       reply.environment.AUTOMINING_PROFILE_SETTINGS=JSON.stringify(prefs);
     }
     reply.message="AutoMining client companion verified.";
