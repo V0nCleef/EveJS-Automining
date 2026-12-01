@@ -9,7 +9,7 @@ if(!root)throw Error('Set AUTOMINING_NATIVE_ROOT to reviewed 261125.3 source');
 const sourceFile=path.join(root,'server/src/services/mining/miningLedgerState.js');
 const version=JSON.parse(fs.readFileSync(path.join(root,'config/version.json'))).evejsVersion;
 
-test(`${version} native cycle replay, failed commit and reload never double-count AutoMining statistics`,{skip:!['261125.3','261126.2'].includes(version)},t=>{
+test(`${version} native cycle replay, failed commit and reload never double-count AutoMining statistics`,{skip:!['261125.3','261126.2','261130.2'].includes(version)},t=>{
   const tempBase=path.resolve(__dirname,'../.test-runtime');fs.mkdirSync(tempBase,{recursive:true});
   const temp=fs.mkdtempSync(path.join(tempBase,'ledger-'));t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
   let now=Date.now(),table=null,failWrite=false;
@@ -38,7 +38,10 @@ test(`${version} native cycle replay, failed commit and reload never double-coun
   const record=()=>ledger.recordMiningLedgerEvent({...event,eventDateMs:now});
   const first=record();assert.equal(first.success,true);assert.equal(first.data.entryID,1);
   assert.equal(record().duplicate,true);assert.equal(stats.snapshot(session).totals.units,100);
-  assert.equal(ledger.getCareerOreQuantities(42).quantities['450'],100);
+  // 261130.2 retires the native AIR career projection. AutoMining consumes
+  // committed ledger entries, not that removed projection; retain its older
+  // build assertions while exercising the same replay/statistics boundary.
+  if(version!=='261130.2')assert.equal(ledger.getCareerOreQuantities(42).quantities['450'],100);
   stats.flush();ledger=load();stats=createStatistics(filename,options);stats.attachLedger(ledger);
   assert.equal(record().duplicate,true);assert.equal(stats.snapshot(session,{period:'tracked'}).totals.units,100);
   const before=JSON.stringify(table);failWrite=true;
@@ -50,6 +53,6 @@ test(`${version} native cycle replay, failed commit and reload never double-coun
   assert.equal(drone.success,true);assert.equal(drone.data.entryID,2);
   const totals=stats.snapshot(session,{period:'tracked'}).totals;
   assert.equal(totals.units,150);assert.equal(totals.moduleVolume,10);assert.equal(totals.droneVolume,5);
-  assert.equal(ledger.getCareerOreQuantities(42).quantities['450'],150);
+  if(version!=='261130.2')assert.equal(ledger.getCareerOreQuantities(42).quantities['450'],150);
   stats.flush();
 });

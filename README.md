@@ -1,4 +1,13 @@
-# AutoMining 1.2.35
+# AutoMining 1.2.36 qualification candidate
+
+Private qualification for EveJS **261130.2**, client **3724492**, SDE **3720952**.
+Not published. The candidate admits only reviewed native mining source hashes;
+native sovereignty mining activity, receipts and ledger behavior remain intact.
+Real-world and client acceptance are tracked separately during qualification.
+See [candidate validation](RELEASE-VALIDATION-1.2.36.md) for completed checks and
+the remaining coordinated runtime cases.
+
+## Previous release
 
 Adds declared compatibility with EveJS **261126.2** and **261125.3** / EVE
 **24.02 build 3724492**, retaining **261108.1** and **261115.2**. This resolves

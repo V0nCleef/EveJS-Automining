@@ -36,7 +36,7 @@ test('Launcher preparation refuses a broken mining bridge before reporting login
 
 // Execute the actual native function with in-memory authorities. The bridge is
 // appended exactly as the loader does; no player DB, world, client or timer runs.
-function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate=false,deltaFails=false,nativeGrid=false,mission=false,reconcileFails=false,extractThrows=false,ignoreWaste=false}={}) {
+function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate=false,deltaFails=false,nativeGrid=false,mission=false,reconcileFails=false,extractThrows=false,ignoreWaste=false,indexThrows=false}={}) {
   const calls=[],items=[],ledger=[],character={boosters:[],implants:[]};
   const ship={kind:'ship',itemID:10,typeID:100,characterID:42,systemID:300,npc,position:{x:0,y:0,z:0}};
   const rock={kind:'asteroid',itemID:50,typeID:123,position:{x:10,y:0,z:0}};
@@ -118,6 +118,7 @@ function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate
     miningLedgerState:{recordMiningLedgerEvent:event=>ledger.push(event)},
     dailyGoalsState:{recordActivity(){calls.push(['daily']);}},eventHooks:{trail:{recordMining(){calls.push(['season']);}}},
     achievementRuntime:{recordMining(){calls.push(['achievement']);}},
+    sovIndexActivity:{recordMinedVolume(systemID,volume){calls.push(['sov-mined',systemID,volume]);if(indexThrows)throw Error('AUTHORED_INDEX_FAILURE');}},
   };
   function playerReceipt(){return {success:!grantFails,duplicate,data:{changes:[],intent:{transferred:10,mined:10,wasted:2,critical:0},committedMiningDelta:{transferred:10,mined:10,wasted:2,critical:0}}};}
   const context={module:{exports:{}},__dirname:path.dirname(file),console,require(id){
@@ -143,6 +144,16 @@ test('native persistent player extraction uses durable receipts/depletion/ledger
   const air=fixture({air:true});assert.equal(air.run().success,true);
   assert.equal(air.calls.filter(c=>c[0]==='air-extract').length,1);
   assert.equal(air.calls.some(c=>c[0]==='grant'),false);
+});
+
+test('261130.2 native sovereignty volume follows accepted mining, never failed grants, and index failure cannot break settlement', {skip:version!=='261130.2'},()=>{
+  const normal=fixture();assert.equal(normal.run().success,true);
+  assert.deepEqual(normal.calls.filter(c=>c[0]==='sov-mined'),[['sov-mined',300,10]]);
+  assert.equal(normal.ledger.length,1);
+  const refused=fixture({grantFails:true});assert.equal(refused.run().success,false);
+  assert.equal(refused.calls.some(c=>c[0]==='sov-mined'),false);assert.equal(refused.ledger.length,0);
+  const unavailable=fixture({indexThrows:true});assert.equal(unavailable.run().success,true);
+  assert.equal(unavailable.ledger.length,1);assert.equal(unavailable.ledger[0].quantity,10);
 });
 
 test('failed player grant cannot deplete ore or record mining statistics',()=>{
@@ -260,7 +271,7 @@ test('mission refusal and replay preserve native fail-closed custody',()=>{
   assert.equal(replay.calls.some(c=>c[0]==='deplete'),false);assert.equal(replay.ledger.length,0);
 });
 
-test(`${version} residue policy follows the yielded ore, retaining normal ore and AIR behavior`, {skip:!['261125.3','261126.2'].includes(version)},()=>{
+test(`${version} residue policy follows the yielded ore, retaining normal ore and AIR behavior`, {skip:!['261125.3','261126.2','261130.2'].includes(version)},()=>{
   const normal=fixture();assert.equal(normal.run().success,true);
   assert.ok(normal.calls.some(c=>c[0]==='attribute'&&c[1]===123&&c[2]==='ignoreMiningWaste'));
   const protectedOre=fixture({ignoreWaste:true});assert.equal(protectedOre.run().success,true);
@@ -272,7 +283,7 @@ test(`${version} residue policy follows the yielded ore, retaining normal ore an
   assert.equal(options(air).critProbability,0);
 });
 
-test(`${version} module extraction carries the native cycle identity into the ledger`, {skip:!['261125.3','261126.2'].includes(version)},()=>{
+test(`${version} module extraction carries the native cycle identity into the ledger`, {skip:!['261125.3','261126.2','261130.2'].includes(version)},()=>{
   const f=fixture();assert.equal(f.run().success,true);
   assert.equal(f.ledger[0].extractionID,'module:10:20:50:1000');
   const replay=fixture({duplicate:true});assert.equal(replay.run().data.duplicate,true);assert.equal(replay.ledger.length,0);

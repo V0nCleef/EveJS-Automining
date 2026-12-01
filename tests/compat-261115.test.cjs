@@ -21,7 +21,7 @@ function fixture(){
  return {exports,originalClient,calls,controller,nativeResult,denied};
 }
 test(`${version} client dispatcher reaches AutoMining exactly once for staff and retains native player denial`,()=>{
- assert.ok(['261115.2','261125.3','261126.2'].includes(version));
+ assert.ok(['261115.2','261125.3','261126.2','261130.2'].includes(version));
  const f=fixture(),staff={accountRole:roles.MAX_ACCOUNT_ROLE},player={accountRole:0n};
  // The old internal-export-only hook cannot affect this native lexical call.
  assert.equal(f.originalClient(staff,'/automining on'),f.nativeResult);
