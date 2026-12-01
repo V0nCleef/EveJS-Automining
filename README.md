@@ -1,23 +1,20 @@
-# AutoMining 1.2.36 qualification candidate
+# AutoMining 1.2.36
 
-Private qualification for EveJS **261130.2**, client **3724492**, SDE **3720952**.
-Not published. The candidate admits only reviewed native mining source hashes;
-native sovereignty mining activity, receipts and ledger behavior remain intact.
-Real-world and client acceptance are tracked separately during qualification.
-See [candidate validation](RELEASE-VALIDATION-1.2.36.md) for completed checks and
-the remaining coordinated runtime cases.
-
-## Previous release
-
-Adds declared compatibility with EveJS **261126.2** and **261125.3** / EVE
-**24.02 build 3724492**, retaining **261108.1** and **261115.2**. This resolves
-the Launcher's compatibility warning on the reviewed 261126.2 server.
+Adds reviewed compatibility with EveJS **261130.2** / EVE **24.02 build 3724492**,
+SDE **3720952**, retaining **261108.1**, **261115.2**, **261125.3** and **261126.2**.
+This resolves the compatibility warning and source rejection on the reviewed
+261130.2 server.
 
 The native mining bridge preserves receipt settlement, residue policy and
 cycle-keyed ledger entries. Unknown source edits remain refused. Client delivery,
 drone targeting, job logic and saved-state formats are unchanged.
 
-See [release validation](RELEASE-VALIDATION-1.2.35.md) for tested scope and limits.
+Windows Native qualification includes a fresh **10/10 GridCheck** scenario,
+native mining/drone yield and recall, neutral handling and precise retaliation,
+combat switching, a complete 1,000-unit station haul with server resume, and
+cold-restart persistence. The maintainer also confirmed basic in-game behavior.
+Full-feature graphical and fresh Docker/Linux gameplay acceptance are not claimed.
+See [release validation](RELEASE-VALIDATION-1.2.36.md) for tested scope and limits.
 The older acceptance notes below describe 1.2.30 and its original client build.
 
 Requires EveJS Launcher **1.0.86 or newer**. AutoMining supports mining, hauling,
