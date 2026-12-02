@@ -286,7 +286,11 @@ def _am_build_window_class():
         def __init__(self, window, parent):
             self.window, self.parent, self.tabs, self.buttons = window, parent, [], []
             self.labels, self.backgrounds = [], []
-            self.order = [12, 9, 0, 1, 2, 3, 6, 8, 5, 10, 11, 4, 7]
+            # Fleet Command only shows for a fleet leader. It is pinned to the
+            # right edge outside the flow, so every other tab keeps the same
+            # place on every multiboxed client.
+            self.order = [9, 0, 1, 2, 3, 6, 8, 5, 10, 11, 4, 7]
+            self.pinnedIndex = 12
             self._layoutToken = None
             self.parent._OnSizeChange_NoBlock = self.Layout
 
@@ -299,7 +303,7 @@ def _am_build_window_class():
         def Startup(self, tabs, **kwargs):
             self.tabs = tabs
             self.buttons, self.labels, self.backgrounds = [None] * len(tabs), [None] * len(tabs), [None] * len(tabs)
-            for index in self.order:
+            for index in self.order + [self.pinnedIndex]:
                 label, panel, unused, key = tabs[index]
                 row = Container(parent=self.parent, align=C.TOPLEFT, height=38,
                                 state=C.UI_HIDDEN, hint=label)
@@ -340,20 +344,33 @@ def _am_build_window_class():
                 return
             self._layoutToken = token
             left, top = 8, 0
+            lineEnds = {0: 8}
             for index in self.order:
                 row, unused = self.buttons[index]
                 if index not in allowed:
                     continue
-                labelWidth = getattr(self.labels[index], 'textwidth', 0)
-                rowWidth = max(64, int(labelWidth) + 24 if labelWidth else button_width(self.tabs[index][0], 64) - 8)
-                rowWidth = min(rowWidth, width - 16)
+                rowWidth = self.TabWidth(index, width)
                 if left > 8 and left + rowWidth > width:
                     left, top = 8, top + 38
                 row.left, row.top, row.width = left, top, rowWidth
                 left += rowWidth + 4
-            self.parent.height = top + 40
+                lineEnds[top] = left
+            # Top-most line with room after its last tab, else a new line. The
+            # slot is reserved on every client so the bar's height, and every
+            # page below it, stays the same whether Fleet Command shows or not.
+            row, unused = self.buttons[self.pinnedIndex]
+            rowWidth = self.TabWidth(self.pinnedIndex, width)
+            roomyLines = [line for line in sorted(lineEnds) if lineEnds[line] + rowWidth <= width]
+            pinnedTop = roomyLines[0] if roomyLines else top + 38
+            row.left, row.top, row.width = width - rowWidth, pinnedTop, rowWidth
+            self.parent.height = max(top, pinnedTop) + 40
             if hasattr(self, 'index'):
                 self.MoveMarker(False)
+
+        def TabWidth(self, index, width):
+            labelWidth = getattr(self.labels[index], 'textwidth', 0)
+            rowWidth = max(64, int(labelWidth) + 24 if labelWidth else button_width(self.tabs[index][0], 64) - 8)
+            return min(rowWidth, width - 16)
 
         def MoveMarker(self, animate):
             row = self.buttons[self.index][0]
@@ -373,7 +390,7 @@ def _am_build_window_class():
                 return
             if index not in self.window.JobPages():
                 return
-            if index == 12:
+            if index == self.pinnedIndex:
                 _am_uthread.new(self.window.OpenFleetCommand)
                 return
             changed = getattr(self, 'index', None) != index
