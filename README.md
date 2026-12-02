@@ -1,4 +1,17 @@
-# AutoMining 1.2.36
+# AutoMining 1.2.37
+
+High-slot miners use native repeating cycles. Stopping one laser leaves it paused
+until Start / Resume. Other lasers can keep mining while a stopped module waits
+or an activation is retried. Existing target locks can be reused, including while
+a lock is pending.
+
+Credit to xrizonx for the mining controller and target planner changes in
+[PR #3](https://github.com/V0nCleef/EveJS-Automining/pull/3). The official
+integration follows the reviewed local trial, adapting those changes to upstream's
+existing jobs, fixed retry timings and configuration. The runtime files match
+the trial byte for byte.
+
+## Previous release: 1.2.36
 
 Adds reviewed compatibility with EveJS **261130.2** / EVE **24.02 build 3724492**,
 SDE **3720952**, retaining **261108.1**, **261115.2**, **261125.3** and **261126.2**.

@@ -22,6 +22,7 @@ function fixture({ count = 3, pending = false, cap = 10, deferred = false, compr
     getShipEntityForSession: () => spaceShip,
     getTargets: () => [...ship.lockedTargets.keys()],
     addTarget(_, id) {
+      stats.lockRequests++;
       if (ship.lockedTargets.has(id)) return { success: true, data: { pending: false } };
       if (ship.pendingTargetLocks.has(id)) return { success: true, data: { pending: true } };
       if (ship.lockedTargets.size + ship.pendingTargetLocks.size >= cap) return { success: false };
@@ -29,9 +30,9 @@ function fixture({ count = 3, pending = false, cap = 10, deferred = false, compr
       return { success: true, data: { pending } };
     },
     activateGenericModule(_, item, effect, options) {
-      assert.equal(options.repeat, 0);
+      assert.equal(options.repeat, 1);
       assert(ship.lockedTargets.has(options.targetID));
-      const state = { moduleID: item.itemID, targetID: options.targetID };
+      const state = { moduleID: item.itemID, targetID: options.targetID, repeat: options.repeat };
       ship.activeModuleEffects.set(item.itemID, state);
       started.push([item.itemID, options.targetID]);
       return { success: true, data: { effectState: state } };
@@ -42,7 +43,7 @@ function fixture({ count = 3, pending = false, cap = 10, deferred = false, compr
     followBall(_, id, range) { approaches.push([id, range]); ship.mode = "FOLLOW"; ship.targetEntityID = id; ship.followRange = range; return true; },
     stop() { ship.mode = "STOP"; },
   };
-  const stats = {discoveries:0, modules:0, lookups:0, surveySearches:0, surveyLookups:0};
+  const stats = {discoveries:0, modules:0, lookups:0, surveySearches:0, surveyLookups:0, lockRequests:0};
   const api = {
     surveyGrid: () => ship.grid || 'belt',
     surveyResource: (_, __, previousID) => {
@@ -1033,3 +1034,127 @@ test("ASCII slash registration preserves other mods' printable command names",()
   installChat(slash,f.controller);
   assert.deepEqual(slash.AVAILABLE_SLASH_COMMANDS,["other-mod","mod.command","automining","atm"]);
 });
+
+test("native repeating miners stay active across simulated cycle boundaries without reactivation",()=>{
+  const f=fixture(); f.command("automining on"); f.tick();
+  const original=[...f.ship.activeModuleEffects.values()];
+  for(let i=0;i<180;i++){
+    if(i%10===0) for(const [id,effect] of f.ship.activeModuleEffects) {
+      if(effect.repeat===0) f.ship.activeModuleEffects.delete(id);
+      else effect.completedCycles=(effect.completedCycles||0)+1;
+    }
+    f.tick();
+  }
+  assert.deepEqual([...f.ship.activeModuleEffects.values()],original);
+  assert(original.every(effect=>effect.completedCycles===18));
+  assert.equal(f.started.length,3);assert.equal(f.stopped.length,0);
+  assert.equal(f.stats.lockRequests,3);assert.equal(f.stats.discoveries,1);
+});
+test("native pending and completed locks are reused without duplicate native lock requests",()=>{
+  const f=fixture({count:1,pending:true}); f.command("automining on"); f.tick();
+  for(let i=0;i<8;i++)f.tick();assert.equal(f.stats.lockRequests,1);
+  f.lock(); f.tick(); assert.equal(f.started.length,1);assert.equal(f.stats.lockRequests,1);
+  f.finish();f.tick();assert.equal(f.started.length,2);assert.equal(f.stats.lockRequests,1);
+});
+test("repeating cycle is checked for invalid target and deferred stop is not spammed",()=>{
+  const f=fixture({count:1,deferred:true});f.command("automining on");f.tick();
+  f.rocks[0].distance=1000; f.tick(5000);assert.deepEqual(f.stopped,[1]);
+  for(let i=0;i<20;i++)f.tick();assert.deepEqual(f.stopped,[1]);assert.equal(f.started.length,1);
+  f.finish();f.tick();assert.equal(f.started.length,2);assert.equal(f.started.at(-1)[1],12);
+});
+
+test('manual miner stop persists while other native cycles continue and Resume reenables it',()=>{
+  const f=fixture({count:2}); f.command('automining on'); f.tick();
+  const other=f.ship.activeModuleEffects.get(2);
+  assert.equal(f.controller.manualModuleStop(f.session,1),true);
+  f.ship.activeModuleEffects.delete(1);
+  for(let i=0;i<20;i++) f.tick();
+  assert.equal(f.ship.activeModuleEffects.has(1),false);
+  assert.equal(f.ship.activeModuleEffects.get(2),other);
+  assert.equal(f.started.length,2);
+  assert.equal(f.ship.lockedTargets.has(11),false);
+  f.command('automining on'); f.tick();
+  assert.equal(f.ship.activeModuleEffects.has(1),true);
+  assert.equal(f.ship.activeModuleEffects.get(2),other);
+});
+test('manual pause of all miners avoids belt discovery and does not restart after manual effect ends',()=>{
+  const f=fixture({count:1}); f.command('automining on'); f.tick();
+  assert.equal(f.controller.manualModuleStop(f.session,1),true);
+  f.ship.activeModuleEffects.delete(1); const scans=f.stats.discoveries;
+  for(let i=0;i<20;i++) f.tick();
+  assert.equal(f.started.length,1); assert.equal(f.stats.discoveries,scans);
+  assert.match(f.controller.snapshot(f.session).status,/manually paused/);
+});
+test('rejected native activations back off while retaining valid target locks and recover',()=>{
+  const f=fixture({count:2}); const activate=f.scene.activateGenericModule; let attempts=0, allow=false;
+  f.scene.activateGenericModule=function(session,item,effect,opts){
+    if(item.itemID===1){attempts++;if(!allow)return {success:false};}
+    return activate.call(this,session,item,effect,opts);
+  };
+  f.command('automining on');f.tick(); const other=f.ship.activeModuleEffects.get(2);
+  for(let i=0;i<60;i++)f.tick();
+  assert(attempts<=7);assert.equal(f.stats.lockRequests,2);
+  assert.equal(f.ship.activeModuleEffects.get(2),other);assert.equal(f.ship.activeModuleEffects.has(1),false);
+  allow=true;for(let i=0;i<35;i++)f.tick();
+  assert.equal(f.ship.activeModuleEffects.has(1),true);assert.equal(f.ship.activeModuleEffects.get(2),other);
+  assert.equal(f.stats.lockRequests,2);
+});
+test('deferred manual stop releases the owned unused lock after the native cycle ends',()=>{
+  const f=fixture({count:2,deferred:true});f.command('automining on');f.tick();
+  assert.equal(f.controller.manualModuleStop(f.session,1),true);f.tick();assert(f.ship.lockedTargets.has(11));
+  f.ship.activeModuleEffects.delete(1);f.tick();assert(!f.ship.lockedTargets.has(11));
+  assert(f.ship.activeModuleEffects.has(2));
+});
+
+test('Stop retries rejected native stops at bounded intervals and releases locks once stopped',()=>{
+  const f=fixture({count:1}); const stop=f.scene.deactivateGenericModule; let attempts=0,allow=false;
+  f.scene.deactivateGenericModule=function(session,id){attempts++;if(!allow)return {success:false};return stop.call(this,session,id);};
+  f.command('automining on');f.tick();f.command('automining off');
+  for(let i=0;i<10;i++)f.tick(); assert(attempts<=6);assert(f.ship.activeModuleEffects.has(1));assert(f.ship.lockedTargets.has(11));
+  allow=true;f.tick(2000);assert(!f.ship.activeModuleEffects.has(1));assert(!f.ship.lockedTargets.has(11));
+  const before=attempts;for(let i=0;i<10;i++)f.tick();assert.equal(attempts,before);
+});
+test('Stop cleans deferred owned locks without reissuing accepted stops or touching manual cycles',()=>{
+  const f=fixture({count:1,deferred:true});f.command('automining on');f.tick();f.command('automining off');
+  for(let i=0;i<10;i++)f.tick();assert.equal(f.stopped.length,1);assert(f.ship.lockedTargets.has(11));
+  f.ship.activeModuleEffects.set(1,{targetID:99});f.ship.lockedTargets.set(99,{});
+  f.tick(2000);assert(!f.ship.lockedTargets.has(11));assert(f.ship.lockedTargets.has(99));
+  assert.equal(f.ship.activeModuleEffects.get(1).targetID,99);assert.equal(f.stopped.length,1);
+});
+
+test("player-owned pending and completed mining locks survive Stop", () => {
+  for (const pending of [true, false]) {
+    const f = fixture({ count: 1 });
+    const ledger = pending ? f.ship.pendingTargetLocks : f.ship.lockedTargets;
+    ledger.set(11, {});
+    f.ship.lockedTargets.set(99, {});
+    f.command("automining on");
+    f.tick();
+    assert.equal(f.stats.lockRequests, 0);
+    assert.equal(f.started.length, pending ? 0 : 1);
+    if (pending) {
+      f.lock();
+      f.tick();
+      assert.equal(f.started.length, 1);
+    }
+    f.command("automining off");
+    f.tick(6000);
+    assert.deepEqual([...f.ship.lockedTargets.keys()].sort(), [11, 99]);
+    assert.deepEqual(f.removed, []);
+  }
+});
+
+test("planner displaces a flexible miner and preserves shared fallback order", () => {
+  const { planDistinct, orderedCandidates } = require("../lib/targets");
+  const [busy, a, b, c] = [1, 2, 3, 4].map(id => ({ id }));
+  const occupied = new Set([busy.id]);
+  const planned = planDistinct([
+    { item: { itemID: 41 }, targets: [busy, a, b] },
+    { item: { itemID: 42 }, targets: [a] },
+  ], occupied);
+  assert.equal(planned.get(41), b);
+  assert.equal(planned.get(42), a);
+  assert.deepEqual([...orderedCandidates([busy, a, b, c], b, occupied)], [b, a, c, busy]);
+  assert.deepEqual([...orderedCandidates([busy], undefined, occupied)], [busy]);
+});
+
