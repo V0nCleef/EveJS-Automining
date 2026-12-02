@@ -344,7 +344,7 @@ def _am_build_window_class():
                 return
             self._layoutToken = token
             left, top = 8, 0
-            lineEnds = {0: 8}
+            lineEnds = {0: 8}  # line top -> left edge for the next tab on that line
             for index in self.order:
                 row, unused = self.buttons[index]
                 if index not in allowed:
@@ -726,7 +726,7 @@ def _am_build_window_class():
         def JobPages(self):
             if not self._jobChosen:
                 return set((7, 9))
-            return set({'mining': (0, 1, 2, 3, 6), 'hauling': (8, 3), 'boosting': (5, 1, 2, 3), 'pve': (10, 3)}.get(self._job, (0,))) | set((4, 7, 9, 11)) | (set((12,)) if self._canFleetCommand else set())
+            return set({'mining': (0, 1, 2, 3, 6), 'hauling': (8, 3), 'boosting': (5, 1, 2, 3), 'pve': (10, 3)}.get(self._job, (0,))) | set((4, 7, 9, 11)) | (set((self.tabs.pinnedIndex,)) if self._canFleetCommand else set())
 
         def OpenFleetCommand(self):
             try:
@@ -739,14 +739,14 @@ def _am_build_window_class():
                 self.statusLabel.text = text(unicode(error))
 
         def FleetCommandAttention(self, opened=False):
-            caption = self.tabs.labels[12]
+            caption = self.tabs.labels[self.tabs.pinnedIndex]
             try:
                 if opened:
                     settings.char.ui.Set('autoMiningFleetCommandSeen', True)
                 seen = opened or settings.char.ui.Get('autoMiningFleetCommandSeen', False)
             except Exception:
                 seen = opened
-            pulse = not seen and 12 in self.JobPages()
+            pulse = not seen and self.tabs.pinnedIndex in self.JobPages()
             if pulse == getattr(self, '_fleetCommandPulse', None):
                 return
             self._fleetCommandPulse = pulse

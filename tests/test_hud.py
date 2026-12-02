@@ -1204,22 +1204,25 @@ def tab_places(window,width):
     window.tabs._layoutToken=None;window.tabs.Layout(width,40)
     places={index:(window.tabs.buttons[index][0].left,window.tabs.buttons[index][0].top) for index in window.JobPages()}
     return places,window.tabs.parent.height
-for job,width in [(job,width) for job in ('mining','hauling','boosting','pve') for width in (1040,1200,1500,700,480)]:
+command_row=attention.tabs.buttons[12][0]
+for job in ('mining','hauling','boosting','pve'):
     attention._job=job
-    attention.ShowResponse(dict(agency_snapshot,canStopFleet=False))
-    member,memberHeight=tab_places(attention,width)
-    attention.ShowResponse(dict(agency_snapshot,canStopFleet=True))
-    leader,leaderHeight=tab_places(attention,width)
-    assert 12 not in member and 12 in leader
-    assert {index:place for index,place in leader.items() if index!=12}==member,(job,width,leader,member)
-    # The bar is TOTOP: a taller bar would push every page down on one client.
-    assert leaderHeight==memberHeight,(job,width,leaderHeight,memberHeight)
-    command_row=attention.tabs.buttons[12][0]
-    assert command_row.left+command_row.width==width-16,(width,command_row.left,command_row.width)
-    assert command_row.top+command_row.height<=attention.tabs.parent.height
-    for index in member:
-        row=attention.tabs.buttons[index][0]
-        assert row.top!=command_row.top or row.left+row.width<=command_row.left,(width,index)
+    for width in (1040,1200,1500,700,480):
+        attention.ShowResponse(dict(agency_snapshot,canStopFleet=False))
+        member,memberHeight=tab_places(attention,width)
+        assert command_row.state=='UI_HIDDEN'
+        attention.ShowResponse(dict(agency_snapshot,canStopFleet=True))
+        leader,leaderHeight=tab_places(attention,width)
+        assert command_row.state=='UI_NORMAL'
+        assert 12 not in member and 12 in leader
+        assert {index:place for index,place in leader.items() if index!=12}==member,(job,width,leader,member)
+        # The bar is TOTOP: a taller bar would push every page down on one client.
+        assert leaderHeight==memberHeight,(job,width,leaderHeight,memberHeight)
+        assert command_row.left+command_row.width==width-16,(width,command_row.left,command_row.width)
+        assert command_row.top+command_row.height<=attention.tabs.parent.height
+        for index in member:
+            row=attention.tabs.buttons[index][0]
+            assert row.top!=command_row.top or row.left+row.width<=command_row.left,(width,index)
 before=len(pulse_calls);rpc_count=len(calls)
 attention.ConfigureJobNavigation();attention.ConfigureJobNavigation()
 assert len(pulse_calls)==before and len(calls)==rpc_count
