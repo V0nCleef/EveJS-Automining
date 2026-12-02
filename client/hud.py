@@ -24,6 +24,7 @@ def _am_build_window_class():
     from eve.client.script.ui.control.eveLabel import Label
     from eve.client.script.ui.control.eveScroll import Scroll
     from eve.client.script.ui.control.entries.generic import Generic
+    from eve.client.script.ui.control.entries.item import Item
     from eve.client.script.ui.control.entries.util import GetFromClass
     from eve.client.script.ui.control.eveIcon import Icon
 
@@ -46,6 +47,29 @@ def _am_build_window_class():
         glyphs = sum(18 if unicodedata.east_asian_width(char) in ('W', 'F') else 10
                      for char in caption if not unicodedata.combining(char))
         return max(minimum, glyphs + 32)
+
+    def retail_label(path, fallback):
+        # Retail's own label follows the client language with no catalogue
+        # entry; the English fallback serves builds without localization.
+        try:
+            import localization
+            return localization.GetByLabel(path)
+        except Exception:
+            return fallback
+
+    def inventory_figures(units, volume):
+        # As retail uix formats an inventory stack. 0.001 is retail's
+        # const.FLOAT_TOLERANCE.
+        decimals = 2 if abs(volume - int(volume)) > 0.001 else 0
+        try:
+            import localization
+            from carbon.common.script.util.format import FmtAmt
+            from dogma.const import unitVolume
+            from dogma.units import get_display_name
+            return FmtAmt(units), localization.GetByLabel('UI/InfoWindow/ValueAndUnit',
+                value=FmtAmt(volume, showFraction=decimals), unit=get_display_name(unitVolume))
+        except Exception:
+            return u'{0:,}'.format(int(units)), u'{0:,.{1}f} m3'.format(volume, decimals)
 
     # Localize presentation only. Internal choice values and saved settings
     # remain stable when different clients use different languages.
@@ -1810,10 +1834,11 @@ def _am_build_window_class():
             Fill(bgParent=progress, state=C.UI_DISABLED, color=(0.12, 0.14, 0.16, 1))
             self.statsProgress = Fill(parent=progress, align=C.TOLEFT_PROP, width=0.001, color=(0.28, 0.72, 0.8, 1))
             self.statsHold = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Ore hold: waiting for ship data')
-            split = Container(parent=panel, align=C.TOTOP, height=260)
-            self.statsList = Scroll(parent=split, align=C.TOLEFT_PROP, width=0.55, multiSelect=False)
-            detailPanel = Container(parent=split, align=C.TOALL, padLeft=10)
-            self.statsIcon = Icon(parent=detailPanel, align=C.TOTOP, width=40, height=40, state=C.UI_HIDDEN)
+            # The scroll id keeps the chosen sort column through each refresh.
+            self.statsOres = Scroll(parent=panel, align=C.TOTOP, height=200, multiSelect=False, id='AutoMiningStatisticsOres')
+            self.statsSplit = Container(parent=panel, align=C.TOTOP, height=260, padTop=8, state=C.UI_HIDDEN)
+            self.statsList = Scroll(parent=self.statsSplit, align=C.TOLEFT_PROP, width=0.55, multiSelect=False)
+            detailPanel = Container(parent=self.statsSplit, align=C.TOALL, padLeft=10)
             self.statsDetail = EveLabelSmall(parent=detailPanel, align=C.TOTOP, autoFitToText=True, text='')
             Section(parent=panel, text='Recent activity')
             self.statsRecent = Scroll(parent=panel, align=C.TOTOP, height=140, multiSelect=False)
@@ -1856,6 +1881,8 @@ def _am_build_window_class():
 
         def RenderStatistics(self, stats):
             self._statsSessions = False
+            self.statsOres.state = C.UI_NORMAL
+            self.statsSplit.state = C.UI_NORMAL if stats.get('view') == 'fleet' else C.UI_HIDDEN
             self.statsCombatNote.state = C.UI_NORMAL if self._job == 'pve' and stats.get('combatAvailable') is False else C.UI_HIDDEN
             total = stats.get('totals') or {}
             keys, captions = self.StatisticsCardProfile()
@@ -1874,6 +1901,8 @@ def _am_build_window_class():
                 total.get('collectedVolume', 0), total.get('deliveredVolume', 0),
                 total.get('pickups', 0), total.get('transportDeliveries', 0))
             value += '\n' + _am_tr('PVE rats destroyed: %d | Damage dealt: %.1f', total.get('ratsDestroyed', 0), total.get('damageDealt', 0))
+            if total.get('mostMinedTypeID'):
+                value = _am_tr('Most mined resource: %s', self.TypeName(total['mostMinedTypeID'])) + '\n' + value
             self.statsYield.text = value
             self.statsHold.text = self.holdLabel.text
             token = _am_json.dumps({'revision': stats.get('revision'), 'view': stats.get('view'),
@@ -1885,8 +1914,11 @@ def _am_build_window_class():
             if token == self._statsRevision:
                 return
             self._statsRevision = token
-            entries = []
+            headers = self.OreHeaders()
+            self.statsOres.Load(contentList=self.OreEntries(total.get('ores') or [], headers), headers=headers,
+                noContentHint=_am_tr('No statistics yet.'))
             if stats.get('view') == 'fleet':
+                entries = []
                 self.statsScope.text = _am_tr('Current fleet operation only. Personal history is private.')
                 if stats.get('contributorsTrimmed'):
                     self.statsScope.text += '\n' + _am_tr('Fleet totals include earlier contributors not shown.')
@@ -1895,12 +1927,9 @@ def _am_build_window_class():
                     name = member['name'] + (' ' + _am_tr('(left fleet)') if member.get('inFleet') is False else '')
                     label = '%s | %s | %s' % (name, self.StatisticsRowSummary(mt), _am_tr('Online' if member.get('online') else 'Offline'))
                     entries.append(GetFromClass(Generic, {'label': text(label), 'detail': mt, 'OnClick': self.StatisticsDetail, 'fontsize': 15}))
+                self.statsList.Load(contentList=entries, noContentHint=_am_tr('No statistics yet.'))
             else:
                 self.statsScope.text = _am_tr('Tracking began: %s. Days use UTC; historical docks are unavailable.', self.TimeLabel(stats.get('trackedSince', 0)))
-                for ore in total.get('ores') or []:
-                    label = '%s | %s | %.1f m3' % (self.TypeName(ore['typeID']), ore['units'], ore['volume'])
-                    entries.append(GetFromClass(Generic, {'label': text(label), 'detail': ore, 'OnClick': self.StatisticsDetail, 'fontsize': 15}))
-            self.statsList.Load(contentList=entries, noContentHint=_am_tr('No statistics yet.'))
             recent = []
             for row in total.get('recent') or []:
                 if row['kind'] == 'combat':
@@ -1916,14 +1945,28 @@ def _am_build_window_class():
                               'trip': 'Unload confirmed'}.get(row['kind'], 'Activity completed')))
                 recent.append(GetFromClass(Generic, {'label': text(self.TimeLabel(row['at']) + ' | ' + action), 'fontsize': 15}))
             self.statsRecent.Load(contentList=recent, noContentHint=_am_tr('No recent activity.'))
-            self.statsIcon.state = C.UI_HIDDEN
-            self.statsDetail.text = _am_tr('You are not in a fleet.') if stats.get('view') == 'fleet' and not stats.get('inFleet') else (_am_tr('Most mined resource: %s', self.TypeName(total.get('mostMinedTypeID'))) if total.get('mostMinedTypeID') else '')
+            self.statsDetail.text = _am_tr('You are not in a fleet.') if stats.get('view') == 'fleet' and not stats.get('inFleet') else ''
+
+        def OreHeaders(self):
+            return [retail_label('UI/Common/Name', 'Name'), retail_label('UI/Common/Quantity', 'Quantity'),
+                    retail_label('UI/Inventory/ItemVolume', 'Volume')]
+
+        def OreEntries(self, ores, headers):
+            # Type rows as retail's containerContentWindow builds them, with
+            # the inventory Details view's sort_<header> key for each column.
+            entries = []
+            for ore in ores:
+                name = self.TypeName(ore['typeID'])
+                quantity, volume = inventory_figures(ore['units'], ore['volume'])
+                data = {'label': u'%s<t><right>%s<t><right>%s' % (text(name), quantity, volume),
+                        'typeID': ore['typeID'], 'itemID': None, 'getIcon': True}
+                for header, value in zip(headers, (name.lower(), ore['units'], ore['volume'])):
+                    data['sort_' + header] = value
+                entries.append(GetFromClass(Item, data))
+            return entries
 
         def StatisticsDetail(self, entry, *args):
             row = entry.sr.node.detail
-            self.statsIcon.state = C.UI_NORMAL if row.get('typeID') else C.UI_HIDDEN
-            if row.get('typeID'):
-                self.statsIcon.LoadIconByTypeID(row['typeID'], size=40)
             self.statsDetail.text = _am_tr('Harvested: %.1f m3 | Units: %s', row.get('volume', 0), row.get('units', 0))
             if 'moduleVolume' in row:
                 self.statsDetail.text += '\n' + _am_tr('Lasers: %.1f m3 | Drones: %.1f m3 | Average: %.1f m3/h',
@@ -1989,6 +2032,8 @@ def _am_build_window_class():
                 response = self.Request('AutoMiningStatisticsSessions', self._statsOffset, 10)
                 sessions = response['sessions']
                 self._statsSessions = True
+                self.statsOres.state = C.UI_HIDDEN
+                self.statsSplit.state = C.UI_NORMAL
                 self._statsSessionCount = sessions['total']
                 self.statsScope.text = _am_tr('Saved runs: %s (latest 50 retained)', sessions['total'])
                 entries = []

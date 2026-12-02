@@ -16,7 +16,7 @@ class Widget:
     def GetKey(self):return next((label for label,value in getattr(self,'options',[]) if value==self.value),'')
     def SetChecked(self,value,report=True):self.value=value
     def SelectItemByValue(self,value):self.value=value
-    def Load(self,contentList,noContentHint):self.entries=contentList;self.loads+=1;self.selected=[]
+    def Load(self,contentList,noContentHint,headers=None):self.entries=contentList;self.headers=headers or [];self.loads+=1;self.selected=[]
     def GetSelected(self):return self.selected
     def LoadOptions(self, entries, select=None):self.options=entries;self.value=select
     def Startup(self, tabs, **kwargs):self.tabs=tabs
@@ -59,6 +59,7 @@ module('eve.client.script.ui.control.eveLabel',Label=Widget,EveLabelMedium=Fixed
 module('eve.client.script.ui.control.eveIcon',Icon=Widget)
 module('eve.client.script.ui.control.eveScroll',Scroll=Widget)
 module('eve.client.script.ui.control.entries.generic',Generic=object)
+module('eve.client.script.ui.control.entries.item',Item=object)
 module('eve.client.script.ui.control.entries.util',GetFromClass=lambda cls,d:ns(**d))
 module('threadutils',BeNice=lambda _:None)
 module('localization',GetLanguageID=lambda:session.languageID)
@@ -630,6 +631,30 @@ for job in ('mining','hauling','boosting'):
     quick._job=job;quick.RenderStatistics(dict(stats_payload,totals=combat_total,combatAvailable=False))
     assert quick.statsCombatNote.state=='UI_HIDDEN'
 print('PASS: optional combat availability notice distinguishes explicit failure from old snapshots, preserves history and stays scoped to PVE.')
+# Ores form an inventory-style table: type icon before the name, sortable Name/Quantity/Volume columns.
+# Fleet keeps its pilot list and shows the fleet's ores above it; saved runs replace both.
+module('evetypes',GetName=lambda typeID:{1230:'Veldspar',17470:'Veldspar II-Grade'}[typeID])
+quick._job='mining';quick._statsRevision=None
+ores_total=dict(stats_total,mostMinedTypeID=1230,ores=[dict(typeID=1230,units=488796,volume=48879.6),dict(typeID=17470,units=5555,volume=555.5)])
+quick.RenderStatistics(dict(stats_payload,revision=7,totals=ores_total))
+assert quick.statsOres.headers==['Name','Quantity','Volume'] and quick.statsOres.id
+assert [(row.typeID,row.getIcon,row.label) for row in quick.statsOres.entries]==[
+    (1230,True,'Veldspar<t><right>488,796<t><right>48,879.60 m3'),(17470,True,'Veldspar II-Grade<t><right>5,555<t><right>555.50 m3')]
+assert [(row.sort_Name,row.sort_Quantity,row.sort_Volume) for row in quick.statsOres.entries]==[('veldspar',488796,48879.6),('veldspar ii-grade',5555,555.5)]
+assert quick.statsOres.state=='UI_NORMAL' and quick.statsSplit.state=='UI_HIDDEN'
+assert 'Most mined resource: Veldspar' in quick.statsYield.text
+pilot=dict(characterID=42,name='Pilot A',online=True,totals=ores_total)
+quick.RenderStatistics(dict(stats_payload,revision=8,view='fleet',inFleet=True,totals=ores_total,members=[pilot]))
+assert [row.typeID for row in quick.statsOres.entries]==[1230,17470]
+assert quick.statsOres.state=='UI_NORMAL' and quick.statsSplit.state=='UI_NORMAL'
+assert widgets.index(quick.statsOres)<widgets.index(quick.statsList)
+assert quick.statsList.entries[0].label=='Pilot A | 15.0 m3 | Online'
+quick.RenderStatistics(dict(stats_payload,revision=9,view='fleet',inFleet=False,members=[],totals=None))
+assert quick.statsOres.entries==[] and quick.statsDetail.text=='You are not in a fleet.'
+quick.SessionsWork()
+assert quick.statsOres.state=='UI_HIDDEN' and quick.statsSplit.state=='UI_NORMAL' and len(quick.statsList.entries)==1
+del sys.modules['evetypes']
+print('PASS: ores render as a sortable inventory-style table with type icons; Fleet keeps its pilot list beneath the fleet ore table; saved runs hide it.')
 
 # A running job opens on its own page; an inactive saved job opens on Jobs.
 animation_calls=[]
