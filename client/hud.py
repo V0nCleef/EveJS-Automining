@@ -1315,7 +1315,7 @@ def _am_build_window_class():
                     return _am_tr('%s (%s deployed)', name, deployed)
                 return _am_tr('%s (no matching drones here)' if count.get('state') == 'unmatched' else
                               '%s (membership not checked)', name)
-            return name if count is None else u'%s (%s)' % (name, count)
+            return name if count is None else _am_format(u'%s (%s)', name, count)
 
         def DroneGroupHint(self):
             return _am_tr('Refresh checks your drones in this ship\'s bay and under its control. If a saved group has no matches, close EVE and use Launcher Settings > Recover drone groups. Reopen EVE and refresh groups. If recovery cannot verify membership, regroup your drones in EVE.')
@@ -1824,11 +1824,11 @@ def _am_build_window_class():
             cards = Container(parent=panel, align=C.TOTOP, height=94)
             self.statsCards = []
             self.statsCardTitles = []
-            for caption in ('Harvested m3', 'Mining deliveries', 'Completed docks', 'Confirmed unloads'):
+            for key, caption in zip(*self.StatisticsCardProfile()):
                 card = Container(parent=cards, align=C.TOLEFT_PROP, width=0.25, padRight=8)
                 Fill(bgParent=card, state=C.UI_DISABLED, color=(0.055, 0.09, 0.12, 0.9))
                 self.statsCardTitles.append(EveLabelSmall(parent=card, align=C.TOTOP, height=42, text=caption))
-                self.statsCards.append(EveLabelMedium(parent=card, align=C.TOTOP, height=30, text=str(0)))
+                self.statsCards.append(EveLabelMedium(parent=card, align=C.TOTOP, height=30, text=self.StatisticsCardValue(key, 0)))
             self.statsYield = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padTop=8, text='')
             progress = Container(parent=panel, align=C.TOTOP, height=6, padTop=2, padBottom=2)
             Fill(bgParent=progress, state=C.UI_DISABLED, color=(0.12, 0.14, 0.16, 1))
@@ -1888,10 +1888,7 @@ def _am_build_window_class():
             keys, captions = self.StatisticsCardProfile()
             for title, label, key, caption in zip(self.statsCardTitles, self.statsCards, keys, captions):
                 title.text = _am_tr(caption)
-                number = total.get(key, 0)
-                if key == 'elapsedSeconds':
-                    number = number / 60.0
-                value = _am_number(number, _AM_FRACTION_DECIMALS if key in ('volume', 'collectedVolume', 'deliveredVolume', 'damageDealt', 'elapsedSeconds') else 0)
+                value = self.StatisticsCardValue(key, total.get(key))
                 if label.text != value:
                     label.text = value
             value = _am_tr('Lasers: %.1f m3 | Drones: %.1f m3 | Average: %.1f m3/h',
@@ -1975,6 +1972,12 @@ def _am_build_window_class():
                 row.get('collectedVolume', 0), row.get('deliveredVolume', 0), row.get('pickups', 0), row.get('transportDeliveries', 0))
             self.statsDetail.text += '\n' + _am_tr('PVE rats destroyed: %d | Damage dealt: %.1f', row.get('ratsDestroyed', 0), row.get('damageDealt', 0))
 
+        def StatisticsCardValue(self, key, number):
+            number = number or 0
+            if key == 'elapsedSeconds':
+                return _am_number(number / 60.0, _AM_FRACTION_DECIMALS)
+            return _am_number(number, _AM_FRACTION_DECIMALS if key in ('volume', 'collectedVolume', 'deliveredVolume', 'damageDealt') else 0)
+
         def StatisticsCardProfile(self):
             if self._job == 'hauling':
                 return (('collectedVolume', 'deliveredVolume', 'pickups', 'transportDeliveries'),
@@ -1990,7 +1993,7 @@ def _am_build_window_class():
                 return _am_tr('PVE rats destroyed: %d | Damage dealt: %.1f', total.get('ratsDestroyed', 0), total.get('damageDealt', 0))
             if self._job == 'hauling':
                 return _am_tr('Collected: %.1f m3 | Delivered: %.1f m3', total.get('collectedVolume', 0), total.get('deliveredVolume', 0))
-            return _am_format('%.1f m3', (total.get('volume', 0),))
+            return _am_format('%.1f m3', total.get('volume', 0))
 
         def ResetStatistics(self, *args):
             _am_uthread.new(self.ResetStatisticsWork)
@@ -2039,7 +2042,7 @@ def _am_build_window_class():
                 entries = []
                 for row in sessions['rows']:
                     total = row['totals']
-                    label = _am_format('%s | %.1f min | %s', (self.TimeLabel(row['started']), row['durationSeconds'] / 60.0, self.StatisticsRowSummary(total)))
+                    label = _am_format('%s | %.1f min | %s', self.TimeLabel(row['started']), row['durationSeconds'] / 60.0, self.StatisticsRowSummary(total))
                     detail = dict(total)
                     detail['started'], detail['ended'] = row['started'], row['ended']
                     entries.append(GetFromClass(Generic, {'label': text(label), 'detail': detail, 'OnClick': self.SessionDetail, 'fontsize': 15}))

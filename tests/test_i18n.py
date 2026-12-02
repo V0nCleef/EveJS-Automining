@@ -66,6 +66,7 @@ assert scope['_am_tr']('Docks: %s | Unloads: %s', True, None) == 'Docks: True | 
 assert scope['_am_tr']('Next activation: %s s', float('inf')) == 'Next activation: inf s'
 assert scope['_am_tr']('Damage dealt: %.1f', float('nan')) == 'Damage dealt: nan'
 assert scope['_am_number'](-1234.5, 2) == '-1,234.50' and scope['_am_number'](999) == '999'
+assert scope['_am_number'](None) == 'None' and scope['_am_number']('n/a', 2) == 'n/a'
 # In game the client's own formatter supplies the language's separators.
 native_calls = []
 def native_format(value, useGrouping=False, decimalPlaces=None, leadingZeroes=None):

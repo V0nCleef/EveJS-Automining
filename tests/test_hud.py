@@ -138,6 +138,9 @@ scope['_AM_TRANSLATIONS']={lang:dict(zip(locales['keys'],rows)) for lang,rows in
 scope['_AM_PATTERN_TRANSLATIONS']={lang:list(zip([p['regex'] for p in patterns['patterns']],rows)) for lang,rows in patterns['translations'].items()}
 exec((root / 'client/hud.py').read_text(encoding='utf8'),scope)
 cls=scope['_am_build_window_class']();w=cls();w.ApplyAttributes({});w.Refresh(True)
+# Statistics cards show their figures formatted even before the first snapshot.
+assert [label.text for label in w.statsCards]==['0.00','0','0','0'],[label.text for label in w.statsCards]
+assert w.DroneGroupLabel('Heavy',1500)=='Heavy (1,500)' and w.DroneGroupLabel('Heavy','?')=='Heavy (?)'
 assert not w._jobChosen and w._page=='jobs' and w.JobPages()=={7,9}
 assert [i for i,(row,_) in enumerate(w.tabs.buttons) if row.state=='UI_NORMAL']==[7,9]
 assert [i for i,(_,panel,_,_) in enumerate(w.tabs.tabs) if panel.state=='UI_NORMAL']==[9]
@@ -623,7 +626,9 @@ print('PASS: visible PVE and hauling cards, fleet member totals, archived-run de
 large_total=dict(stats_total,volume=78874,units=12500,moduleVolume=60000.5,droneVolume=18873.5,averageVolumePerHour=4732.25,
     deliveries=1250,docks=1001,trips=2000,elapsedSeconds=1000*60,ores=[dict(typeID=123,units=12500,volume=78874)],
     recent=[dict(kind='mining',at=1000,units=12500,typeID=123)])
-quick._job='mining';quick.RenderStatistics(dict(stats_payload,totals=large_total))
+quick._job='mining';quick.RenderStatistics(dict(stats_payload,totals=dict(large_total,volume=None,deliveries=None)))
+assert [label.text for label in quick.statsCards][:2]==['0.00','0'],[label.text for label in quick.statsCards]
+quick.RenderStatistics(dict(stats_payload,totals=large_total))
 assert [label.text for label in quick.statsCards]==['78,874.00','1,250','1,001','2,000'],[label.text for label in quick.statsCards]
 assert 'Lasers: 60,000.50 m3 | Drones: 18,873.50 m3 | Average: 4,732.25 m3/h' in quick.statsYield.text,quick.statsYield.text
 assert 'Run elapsed: 1,000.00 min.' in quick.statsYield.text
