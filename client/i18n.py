@@ -2,6 +2,7 @@
 # AutoMining HUD translations. Kept inside the login companion so each client
 # uses its own language; saved settings and wire values always remain English.
 import re as _am_re
+import numbers as _am_numbers
 
 
 def _am_language():
@@ -960,13 +961,58 @@ _AM_ZH_PATTERNS = [
 ]
 
 
+def _am_number(value, decimals=0):
+    # Retail's eveformat.number groups through the client formatter, which
+    # uses the client language's separators. The fallback serves tests and
+    # any build without it.
+    value = float(value)
+    try:
+        import localization as _am_localization
+        return _am_localization.formatters.FormatNumeric(value, useGrouping=True, decimalPlaces=decimals)
+    except Exception:
+        return u'{0:,.{1}f}'.format(value, decimals)
+
+
+# Fractional figures always show this many decimals, so 78874 reads 78,874.00.
+_AM_FRACTION_DECIMALS = 2
+_AM_FORMAT_SPEC = _am_re.compile(r'%([-+ #0]*\d*)(?:\.(\d+))?([a-zA-Z%])')
+
+
+def _am_format(template, values):
+    # Fill a %-template with every figure grouped: %d is a whole count, %.0f a
+    # rounded whole, any other %f two decimals, and a number given to %s shows
+    # decimals only when it has a fraction. Other values, including infinity
+    # and NaN, format as written.
+    queue = list(values)
+
+    def fill(match):
+        flags, precision, kind = match.groups()
+        if kind == '%':
+            return '%'
+        value = queue.pop(0)
+        if flags or kind not in 'sdif' or isinstance(value, bool) or not isinstance(value, _am_numbers.Real) or value != value or value in (float('inf'), float('-inf')):
+            return match.group(0) % (value,)
+        if kind in 'di':
+            return _am_number(int(value))
+        if kind == 'f':
+            return _am_number(value, 0 if precision == '0' else _AM_FRACTION_DECIMALS)
+        return _am_number(value, 0 if value == int(value) else _AM_FRACTION_DECIMALS)
+    try:
+        result = _AM_FORMAT_SPEC.sub(fill, template)
+    except IndexError:
+        return template % values
+    if queue:
+        return template % values
+    return result
+
+
 def _am_tr(source, *values):
     language = _am_language()
     catalogue = _AM_ZH if language == 'zh' else _AM_TRANSLATIONS.get(language, {})
     result = catalogue.get(source, source)
     if language != 'en':
         result = result.replace('AutoMining', _AM_NAMES[language])
-    return result % values if values else result
+    return _am_format(result, values) if values else result
 
 
 def _am_status(value):

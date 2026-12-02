@@ -1891,7 +1891,7 @@ def _am_build_window_class():
                 number = total.get(key, 0)
                 if key == 'elapsedSeconds':
                     number = number / 60.0
-                value = ('%.1f' % number) if key in ('volume', 'collectedVolume', 'deliveredVolume', 'damageDealt', 'elapsedSeconds') else str(number)
+                value = _am_number(number, _AM_FRACTION_DECIMALS if key in ('volume', 'collectedVolume', 'deliveredVolume', 'damageDealt', 'elapsedSeconds') else 0)
                 if label.text != value:
                     label.text = value
             value = _am_tr('Lasers: %.1f m3 | Drones: %.1f m3 | Average: %.1f m3/h',
@@ -1990,7 +1990,7 @@ def _am_build_window_class():
                 return _am_tr('PVE rats destroyed: %d | Damage dealt: %.1f', total.get('ratsDestroyed', 0), total.get('damageDealt', 0))
             if self._job == 'hauling':
                 return _am_tr('Collected: %.1f m3 | Delivered: %.1f m3', total.get('collectedVolume', 0), total.get('deliveredVolume', 0))
-            return '%.1f m3' % total.get('volume', 0)
+            return _am_format('%.1f m3', (total.get('volume', 0),))
 
         def ResetStatistics(self, *args):
             _am_uthread.new(self.ResetStatisticsWork)
@@ -2039,7 +2039,7 @@ def _am_build_window_class():
                 entries = []
                 for row in sessions['rows']:
                     total = row['totals']
-                    label = '%s | %.1f min | %s' % (self.TimeLabel(row['started']), row['durationSeconds'] / 60.0, self.StatisticsRowSummary(total))
+                    label = _am_format('%s | %.1f min | %s', (self.TimeLabel(row['started']), row['durationSeconds'] / 60.0, self.StatisticsRowSummary(total)))
                     detail = dict(total)
                     detail['started'], detail['ended'] = row['started'], row['ended']
                     entries.append(GetFromClass(Generic, {'label': text(label), 'detail': detail, 'OnClick': self.SessionDetail, 'fontsize': 15}))

@@ -415,12 +415,12 @@ Remote.AutoMiningStatistics=remote_statistics;Remote.AutoMiningStatisticsSession
 Remote.AutoMiningResetStatistics=remote_reset;Remote.AutoMiningStopFleet=remote_stop_fleet
 quick._page='mining';before=len(calls);quick.StatisticsWork();assert len(calls)==before
 quick._page='statistics';quick.StatisticsWork()
-assert quick.statsCards[0].text=='15.0'
+assert quick.statsCards[0].text=='15.00'
 loads=quick.statsList.loads;quick.StatisticsWork();assert quick.statsList.loads==loads
 quick.SessionsWork();assert quick._statsSessions and len(quick.statsList.entries)==1
 quick.SessionDetail(ns(sr=ns(node=quick.statsList.entries[0])))
 assert 'Docks: 1' in quick.statsDetail.text
-quick.ResetStatisticsWork();assert not quick._statsSessions and quick.statsCards[0].text=='0.0'
+quick.ResetStatisticsWork();assert not quick._statsSessions and quick.statsCards[0].text=='0.00'
 quick.ShowResponse(dict(state,canStopFleet=True));assert quick.stopFleetButton.state=='UI_NORMAL'
 sys.modules['player_messaging.client.ui_message'].prompt_player_fsd_dialog=lambda *args:'ID_YES'
 quick.StopFleet();queued[-1][0](*queued[-1][1]);assert ('stopFleet',) in calls
@@ -491,7 +491,7 @@ quick.ChangeRole('transport');quick.RenderTransport(dict(eligible=True,dualRole=
 assert [value for label,value in quick.transportRole.options]==['transport']
 assert quick.boosterRole.state=='UI_HIDDEN'
 quick.RenderStatistics(dict(stats_payload,totals=dict(stats_total,collectedVolume=20,deliveredVolume=10,pickups=2,transportDeliveries=1,recent=[dict(kind='pickup',at=1000,volume=20)])))
-assert 'Transport collected: 20.0' in quick.statsYield.text
+assert 'Transport collected: 20.00' in quick.statsYield.text
 assert 'Fleet ore collected' in quick.statsRecent.entries[0].label
 # Job cards are native argument-safe and preserve other job drafts.
 quick._enabled=False;quick.timerEdit.SetValue(42);quick.Changed();quick.SelectJobDraft('pve');quick.pveOrbit.SetValue(8500);quick.Changed();quick.SelectJobDraft('boosting')
@@ -538,7 +538,7 @@ quick.SelectJobDraft('pve');quick.FindBeltsWork();quick.SelectBelt(ns(sr=ns(node
 quick.SelectJobDraft('pve');quick.pveFireMode.SelectItemByValue('spread');quick.pvePriority.SelectItemByValue('weakest');quick.Changed();quick.Save()
 assert state['settings']['pveBeltID']==800 and state['settings']['pveFireMode']=='spread' and state['settings']['pvePriority']=='weakest'
 quick.RenderPVE(dict(automaticRange=12000,orbitRange=8500,weaponCount=3,status='Engaging hostile rats.'))
-assert '12000 m' in quick.pveRange.text and '8500 m' in quick.pveRange.text
+assert '12,000 m' in quick.pveRange.text and '8,500 m' in quick.pveRange.text
 assert 'Orbit setting:' in quick.pveRange.text and 'Current orbit:' not in quick.pveRange.text
 assert quick.pveEscortHelp.parent is quick.pveModePanels['escort'] and quick.pveEscortHelp.autoFitToText
 # Fleet polling leaves settings clean and preserves checked roster drafts.
@@ -600,25 +600,44 @@ print('PASS: fleet ore collection defaults off, persists through other jobs, exp
 # Statistics show job-specific counters in pilot/fleet totals and saved run details.
 combat_total=dict(stats_total,ratsDestroyed=4,damageDealt=1234.5,collectedVolume=80,deliveredVolume=70,pickups=3,transportDeliveries=2,recent=[dict(kind='combat',at=1000,damage=55.5,killed=True,typeID=123)])
 quick._job='pve';quick.RenderStatistics(dict(stats_payload,totals=combat_total))
-assert [label.text for label in quick.statsCards][:2]==['4','1234.5']
+assert [label.text for label in quick.statsCards][:2]==['4','1,234.50']
 assert [title.text for title in quick.statsCardTitles][:2]==['Rats destroyed','Damage dealt']
 assert 'PVE rats destroyed: 4' in quick.statsYield.text and 'Rat destroyed.' in quick.statsRecent.entries[0].label
-assert 'Damage dealt: 55.5' in quick.statsRecent.entries[0].label
+assert 'Damage dealt: 55.50' in quick.statsRecent.entries[0].label
 quick.RenderStatistics(dict(stats_payload,view='fleet',inFleet=True,totals=combat_total,members=[dict(characterID=42,name='Pilot A',online=True,totals=combat_total)]))
 assert 'PVE rats destroyed: 4' in quick.statsList.entries[0].label
 quick.StatisticsDetail(ns(sr=ns(node=quick.statsList.entries[0])))
-assert 'Damage dealt: 1234.5' in quick.statsDetail.text and 'Transport collected: 80.0' in quick.statsDetail.text
+assert 'Damage dealt: 1,234.50' in quick.statsDetail.text and 'Transport collected: 80.00' in quick.statsDetail.text
 quick.SessionDetail(ns(sr=ns(node=ns(detail=dict(combat_total,started=1000,ended=61000)))))
 assert 'PVE rats destroyed: 4' in quick.statsDetail.text and 'Pickups: 3' in quick.statsDetail.text
 quick._job='hauling';quick.RenderStatistics(dict(stats_payload,totals=combat_total))
-assert [label.text for label in quick.statsCards]==['80.0','70.0','3','2']
+assert [label.text for label in quick.statsCards]==['80.00','70.00','3','2']
 assert [title.text for title in quick.statsCardTitles]==['Collected m3','Delivered m3','Completed pickups','Transport deliveries']
 quick.RenderStatistics(dict(stats_payload,view='fleet',inFleet=True,totals=combat_total,members=[dict(characterID=42,name='Pilot A',online=True,totals=combat_total)]))
-assert 'Collected: 80.0 m3' in quick.statsList.entries[0].label
-for job,expected in [('pve',['0','0.0','0','0.0']),('hauling',['0.0','0.0','0','0'])]:
+assert 'Collected: 80.00 m3' in quick.statsList.entries[0].label
+for job,expected in [('pve',['0','0.00','0','0.00']),('hauling',['0.00','0.00','0','0'])]:
     quick._job=job;quick.RenderStatistics(dict(stats_payload,totals={}))
     assert [label.text for label in quick.statsCards]==expected
 print('PASS: visible PVE and hauling cards, fleet member totals, archived-run details, committed combat recent labels and zero defaults for older snapshots.')
+# Every statistics figure is grouped, and fractional quantities keep both decimals.
+large_total=dict(stats_total,volume=78874,units=12500,moduleVolume=60000.5,droneVolume=18873.5,averageVolumePerHour=4732.25,
+    deliveries=1250,docks=1001,trips=2000,elapsedSeconds=1000*60,ores=[dict(typeID=123,units=12500,volume=78874)],
+    recent=[dict(kind='mining',at=1000,units=12500,typeID=123)])
+quick._job='mining';quick.RenderStatistics(dict(stats_payload,totals=large_total))
+assert [label.text for label in quick.statsCards]==['78,874.00','1,250','1,001','2,000'],[label.text for label in quick.statsCards]
+assert 'Lasers: 60,000.50 m3 | Drones: 18,873.50 m3 | Average: 4,732.25 m3/h' in quick.statsYield.text,quick.statsYield.text
+assert 'Run elapsed: 1,000.00 min.' in quick.statsYield.text
+assert quick.statsList.entries[0].label=='123 | 12,500 | 78,874.00 m3',quick.statsList.entries[0].label
+assert 'Harvested 12,500 units of 123' in quick.statsRecent.entries[0].label
+quick.StatisticsDetail(ns(sr=ns(node=quick.statsList.entries[0])))
+assert quick.statsDetail.text.startswith('Harvested: 78,874.00 m3 | Units: 12,500'),quick.statsDetail.text
+quick.RenderStatistics(dict(stats_payload,view='fleet',inFleet=True,totals=large_total,members=[dict(characterID=42,name='Pilot A',online=True,totals=large_total)]))
+assert quick.statsList.entries[0].label=='Pilot A | 78,874.00 m3 | Online',quick.statsList.entries[0].label
+quick.SessionsWork()
+assert quick.statsList.entries[0].label.endswith(' | 1.00 min | 15.00 m3'),quick.statsList.entries[0].label
+quick._job='pve';quick.RenderStatistics(dict(stats_payload,totals=dict(large_total,ratsDestroyed=1500,damageDealt=1234567.891)))
+assert [label.text for label in quick.statsCards]==['1,500','1,234,567.89','1,001','1,000.00'],[label.text for label in quick.statsCards]
+print('PASS: statistics cards, yield lines, ore, member and saved-run lists and details group every figure and keep two decimals.')
 # Optional combat capture availability never hides retained counters or claims old snapshots are unavailable.
 quick._job='pve'
 for available,expected in [(False,'UI_NORMAL'),(True,'UI_HIDDEN'),(None,'UI_HIDDEN')]:
@@ -626,7 +645,7 @@ for available,expected in [(False,'UI_NORMAL'),(True,'UI_HIDDEN'),(None,'UI_HIDD
     if available is not None:snapshot['combatAvailable']=available
     quick.RenderStatistics(snapshot)
     assert quick.statsCombatNote.state==expected
-    assert [label.text for label in quick.statsCards][:2]==['4','1234.5']
+    assert [label.text for label in quick.statsCards][:2]==['4','1,234.50']
 for job in ('mining','hauling','boosting'):
     quick._job=job;quick.RenderStatistics(dict(stats_payload,totals=combat_total,combatAvailable=False))
     assert quick.statsCombatNote.state=='UI_HIDDEN'
@@ -1289,6 +1308,9 @@ assert recipient.orderEdit.GetValue()=='furthest' and recipient.timerEdit.GetVal
 assert recipient._toggles['approach'].state=='UI_DISABLED'
 assert set(recipient._fleetOrderNotices)=={0,2}
 assert 'Test Commander' in recipient._fleetOrderNotices[0][1].text
+recipient.ShowResponse(dict(base,fleetOverride=dict(override,values=dict(override['values'],surveySeconds=86400)),fleetFilter=['veldspar']))
+assert any(': 86,400' in detail.text for box,title,detail in recipient._fleetOrderNotices.values()),[detail.text for box,title,detail in recipient._fleetOrderNotices.values()]
+recipient.ShowResponse(dict(base,fleetOverride=override,fleetFilter=['veldspar']))
 assert recipient.ReadSettings()['ores']==['scordite'] and not recipient.ReadSettings()['approach']
 recipient.AddOreKeys(['scordite']);assert recipient._selected==['veldspar']
 recipient.stackOreHold.SetChecked(False);recipient.Changed()
