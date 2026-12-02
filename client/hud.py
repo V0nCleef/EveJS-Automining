@@ -2762,7 +2762,9 @@ def _am_build_window_class():
                     # EveJS's synthetic base-grade records share the native
                     # family's artwork; the client may not know their IDs.
                     self._catalogTypes[key] = baseID or typeID
-                elif key + ' 0-grade' in names:
+                elif any(key + suffix in names for suffix in (' 0-grade', ' ii-grade', ' iii-grade', ' iv-grade')):
+                    # The server matches filter entries by whole words, so the
+                    # family name already selects every graded variant.
                     self._catalog[key] = localized + _am_tr(' (group)')
                 else:
                     self._catalog[key] = localized
@@ -2776,8 +2778,9 @@ def _am_build_window_class():
                 return label
             grades = [name for name, suffix in [('IV', ' iv-grade'), ('III', ' iii-grade'), ('II', ' ii-grade')]
                       if key + suffix in self._catalog]
-            if key + ' 0-grade' in self._catalog:
-                grades.append(_am_tr('base'))
+            # A group's own key names the base ore (with or without a
+            # separate 0-Grade type), and it always matches that ore.
+            grades.append(_am_tr('base'))
             return label + ('  ' + ' > '.join(grades) if grades else '')
 
         def DrawLists(self):
