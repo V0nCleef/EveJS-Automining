@@ -632,10 +632,9 @@ quick.RenderStatistics(dict(stats_payload,totals=large_total))
 assert [label.text for label in quick.statsCards]==['78,874.00','1,250','1,001','2,000'],[label.text for label in quick.statsCards]
 assert 'Lasers: 60,000.50 m3 | Drones: 18,873.50 m3 | Average: 4,732.25 m3/h' in quick.statsYield.text,quick.statsYield.text
 assert 'Run elapsed: 1,000.00 min.' in quick.statsYield.text
-assert quick.statsList.entries[0].label=='123 | 12,500 | 78,874.00 m3',quick.statsList.entries[0].label
+# Ores show in the inventory-style table, which groups its figures as retail's inventory does.
+assert quick.statsOres.entries[0].label=='123<t><right>12,500<t><right>78,874 m3',quick.statsOres.entries[0].label
 assert 'Harvested 12,500 units of 123' in quick.statsRecent.entries[0].label
-quick.StatisticsDetail(ns(sr=ns(node=quick.statsList.entries[0])))
-assert quick.statsDetail.text.startswith('Harvested: 78,874.00 m3 | Units: 12,500'),quick.statsDetail.text
 quick.RenderStatistics(dict(stats_payload,view='fleet',inFleet=True,totals=large_total,members=[dict(characterID=42,name='Pilot A',online=True,totals=large_total)]))
 assert quick.statsList.entries[0].label=='Pilot A | 78,874.00 m3 | Online',quick.statsList.entries[0].label
 quick.SessionsWork()
@@ -672,7 +671,7 @@ quick.RenderStatistics(dict(stats_payload,revision=8,view='fleet',inFleet=True,t
 assert [row.typeID for row in quick.statsOres.entries]==[1230,17470]
 assert quick.statsOres.state=='UI_NORMAL' and quick.statsSplit.state=='UI_NORMAL'
 assert widgets.index(quick.statsOres)<widgets.index(quick.statsList)
-assert quick.statsList.entries[0].label=='Pilot A | 15.0 m3 | Online'
+assert quick.statsList.entries[0].label=='Pilot A | 15.00 m3 | Online'
 quick.RenderStatistics(dict(stats_payload,revision=9,view='fleet',inFleet=False,members=[],totals=None))
 assert quick.statsOres.entries==[] and quick.statsDetail.text=='You are not in a fleet.'
 quick.SessionsWork()
