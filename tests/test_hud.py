@@ -1194,10 +1194,35 @@ sys.modules['carbonui'].uiconst.ANIM_WAVE='wave'
 module('carbonui.uianimations',animations=ns(FadeTo=lambda widget,**kw:pulse_calls.append((widget,kw))))
 attention=cls();attention.ApplyAttributes({})
 attention.ShowResponse(dict(agency_snapshot,canStopFleet=True),True)
-assert attention.tabs.order[0]==12 and attention._fleetCommandPulse
+assert attention._fleetCommandPulse
 assert pulse_calls[-1][1]['loops']==-1 and pulse_calls[-1][1]['curveType']=='wave'
-attention.tabs.Layout(1500,40)
-assert attention.tabs.buttons[12][0].left==8
+# Multiboxing: a leader's window and a member's window must put every shared
+# tab in the same place. Fleet Command is pinned right, outside the flow.
+def tab_places(window,width):
+    for index,label in enumerate(window.tabs.labels):
+        label.textwidth=70+(index % 4)*32
+    window.tabs._layoutToken=None;window.tabs.Layout(width,40)
+    places={index:(window.tabs.buttons[index][0].left,window.tabs.buttons[index][0].top) for index in window.JobPages()}
+    return places,window.tabs.parent.height
+command_row=attention.tabs.buttons[12][0]
+for job in ('mining','hauling','boosting','pve'):
+    attention._job=job
+    for width in (1040,1200,1500,700,480):
+        attention.ShowResponse(dict(agency_snapshot,canStopFleet=False))
+        member,memberHeight=tab_places(attention,width)
+        assert command_row.state=='UI_HIDDEN'
+        attention.ShowResponse(dict(agency_snapshot,canStopFleet=True))
+        leader,leaderHeight=tab_places(attention,width)
+        assert command_row.state=='UI_NORMAL'
+        assert 12 not in member and 12 in leader
+        assert {index:place for index,place in leader.items() if index!=12}==member,(job,width,leader,member)
+        # The bar is TOTOP: a taller bar would push every page down on one client.
+        assert leaderHeight==memberHeight,(job,width,leaderHeight,memberHeight)
+        assert command_row.left+command_row.width==width-16,(width,command_row.left,command_row.width)
+        assert command_row.top+command_row.height<=attention.tabs.parent.height
+        for index in member:
+            row=attention.tabs.buttons[index][0]
+            assert row.top!=command_row.top or row.left+row.width<=command_row.left,(width,index)
 before=len(pulse_calls);rpc_count=len(calls)
 attention.ConfigureJobNavigation();attention.ConfigureJobNavigation()
 assert len(pulse_calls)==before and len(calls)==rpc_count
@@ -1217,7 +1242,7 @@ other.ShowResponse(dict(agency_snapshot,canStopFleet=False))
 assert not other._fleetCommandPulse and other.tabs.buttons[12][0].state=='UI_HIDDEN'
 session.charid-=1
 scope.pop('_am_fleet_command_class');scope.pop('settings');sys.modules.pop('carbonui.uianimations')
-print('PASS: Fleet Command is first for the leader; a single gentle pulse persists through refresh and failed opens, stops after a successful open, stays stopped on reopen, and remains separate per character.')
+print('PASS: Fleet Command is pinned right for the leader without moving any other tab; a single gentle pulse persists through refresh and failed opens, stops after a successful open, stays stopped on reopen, and remains separate per character.')
 
 # The command window inherits the same filter builder, picker and handlers;
 # orders use its own draft while the main window and personal filter stay put.
