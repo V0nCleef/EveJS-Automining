@@ -198,7 +198,7 @@ def _am_build_fleet_command():
             if 'catalog' in result:
                 self.LoadOreCatalog(result['catalog'])
                 self.DrawLists()
-            self.status.text = safe(tr('Fleet leader controls') + '  |  ' + str(len(self.rows)) + ' ' + tr('pilots'))
+            self.status.text = safe(tr('Fleet leader controls') + '  |  ' + _am_number(len(self.rows)) + ' ' + tr('pilots'))
             self.DrawPilots()
             orders = result.get('orders', [])
             signature = _am_json.dumps(orders, sort_keys=True)
@@ -257,7 +257,7 @@ def _am_build_fleet_command():
         def UpdateSelection(self):
             for cid, checkbox in self.checks.items():
                 checkbox.SetChecked(cid in self.selected, report=False)
-            self.summary.text = safe(str(len(self.selected)) + ' ' + tr('selected pilots'))
+            self.summary.text = safe(_am_number(len(self.selected)) + ' ' + tr('selected pilots'))
 
         def SelectMiners(self, *args):
             self.selected = set(row['characterID'] for row in self.rows if row['online'] and row['job'] == 'mining')
@@ -301,7 +301,7 @@ def _am_build_fleet_command():
                 for row in result['order']['results']:
                     key = row['result']
                     counts[key] = counts.get(key, 0) + 1
-                self.results.text = safe('  |  '.join(str(count) + ' ' + tr(key) for key, count in sorted(counts.items())))
+                self.results.text = safe('  |  '.join(_am_number(count) + ' ' + tr(key) for key, count in sorted(counts.items())))
             except Exception as error:
                 if not self.destroyed:
                     self.results.text = safe(unicode(error))
@@ -397,7 +397,7 @@ def _am_install_fleet_order_notices():
                 for key in keys:
                     value = values[key]
                     caption = tr(fields[key]) if key != 'ores' else tr('Mining Filter')
-                    display = ', '.join(window._catalog.get(ore, ore) for ore in value) if key == 'ores' else tr(priorities[value]) if key in ('order', 'mineDroneOrder') else tr(drone_modes[value]) if key == 'mineDroneMode' else str(value) if key == 'surveySeconds' else tr('ON' if value else 'OFF')
+                    display = ', '.join(window._catalog.get(ore, ore) for ore in value) if key == 'ores' else tr(priorities[value]) if key in ('order', 'mineDroneOrder') else tr(drone_modes[value]) if key == 'mineDroneMode' else _am_number(value) if key == 'surveySeconds' else tr('ON' if value else 'OFF')
                     descriptions.append(caption + ': ' + display)
                 detail.text = safe(' | '.join(descriptions) + '\n' + tr('Orders end when you stop or leave the fleet. Personal settings stay saved.'))
         window._fleetOrderNotices = notices
