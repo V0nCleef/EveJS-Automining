@@ -83,7 +83,7 @@ messages=[];module('player_messaging.client.ui_message',message_player=messages.
 class Service:__notifyevents__=[]
 prefs=dict(ores=[],order='nearest',approach=False,lock=True,survey=False,compress=False,surveySeconds=60)
 state=dict(success=True,settings=prefs,revision='r0',enabled=False,status='AutoMining is off.')
-catalog=[dict(name=name,kind='ore') for name in ['Veldspar','Veldspar 0-Grade','Veldspar II-Grade','Veldspar III-Grade','Veldspar IV-Grade','Dense Veldspar','Scordite']]
+catalog=[dict(name=name,kind='ore') for name in ['Veldspar','Veldspar 0-Grade','Veldspar II-Grade','Veldspar III-Grade','Veldspar IV-Grade','Dense Veldspar','Scordite','Plagioclase','Plagioclase II-Grade','Plagioclase IV-Grade']]
 calls=[]
 class Remote:
     def AutoMiningJobProfile(self,job):
@@ -157,7 +157,7 @@ w.Save();assert state['settings']['order']=='largest' and state['settings']['app
 w.orderEdit.SelectItemByValue('smallest');w.Changed()
 assert 'smallest to largest' in w.priorityHint.text
 w.Refresh(True);assert w.orderEdit.GetValue()=='largest'
-assert len(w.availableScroll.entries)==7 and not w.selectedScroll.entries
+assert len(w.availableScroll.entries)==10 and not w.selectedScroll.entries
 assert all(entry.fontsize == 15 and entry.vspace == 10 for entry in w.availableScroll.entries)
 assert [tab[0] for tab in w.tabs.tabs] == ['Mining', 'Mining drones', 'Mining Filter', 'Drones', 'Defense', 'Boosters', 'Ore handling', 'Statistics', 'Hauling', 'Jobs', 'PVE', 'Fleet', 'Fleet Command']
 assert w.availableScroll.parent.parent.parent.parent is w.tabs.tabs[2][1]
@@ -179,6 +179,10 @@ assert state['settings']['mineDroneMode']=='focus'
 w.availableSearch.SetValue('veldspar');w.Search()
 assert [(n.label,n.oreKey) for n in w.availableScroll.entries if n.oreKey in ('veldspar','veldspar 0-grade')] == [
     ('Veldspar (group)','veldspar'),('Veldspar','veldspar 0-grade')]
+# A family without a 0-Grade type is still a group: its name matches every grade.
+assert w._catalog['plagioclase']=='Plagioclase (group)' and w._catalog['plagioclase ii-grade']=='Plagioclase II-Grade'
+assert w._catalog['scordite']=='Scordite'
+assert w.ActiveOreLabel('plagioclase',w._catalog['plagioclase']).endswith('IV > II > base')
 w.availableSearch.SetValue('');w.Search()
 w.availableScroll.selected=[n for n in w.availableScroll.entries if n.oreKey=='scordite'];w.AddOres()
 assert [n.oreKey for n in w.selectedScroll.entries]==['scordite']
