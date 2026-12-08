@@ -1,4 +1,16 @@
-# AutoMining 1.2.37
+# AutoMining 1.2.38
+
+Fixes White Glaze and other ice being skipped by manual/automatic jettison and
+fleet-hangar transfers. Automatic full-hold handling now recognizes ice harvesters
+and a remaining hold fraction too small for a whole ice block. Raw/compressed
+preferences, capacity limits and native access checks still apply; normal ore
+behavior is preserved.
+
+Thanks to **gasStationGuy** for the clear report. Tested with raw/compressed
+White Glaze, Veldspar and Bistot. See [1.2.38 validation](RELEASE-VALIDATION-1.2.38.md)
+for automated coverage and limits.
+
+## Previous release: 1.2.37
 
 High-slot miners use native repeating cycles. Stopping one laser leaves it paused
 until Start / Resume. Other lasers can keep mining while a stopped module waits
