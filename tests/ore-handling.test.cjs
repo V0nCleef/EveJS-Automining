@@ -45,8 +45,8 @@ test("stacking coalesces duplicate rows and does no operation for single stacks"
   f.add({itemID:3,typeID:100,quantity:50});f.ore.tick(f.session,f.s,f.scene,f.ship,f.hold,5000);f.ore.tick(f.session,f.s,f.scene,f.ship,f.hold,6000);
   assert.deepEqual(f.calls,["stack"]);assert.equal(f.s.stackEvent.merged,1);assert.equal(f.s.stackEvent.at,5000);
 });
-test("native ice and gas groups are excluded from automatic ore disposal", () => {
-  const f=fixture();f.native.type=id=>id===23?{capacity:1000}:{categoryID:25,groupID:465,volume:1};f.dump(0);assert.equal(f.calls.length,0);
+test("non-resource asteroid groups are excluded from automatic disposal", () => {
+  const f=fixture();f.native.type=id=>id===23?{capacity:1000}:{categoryID:25,groupID:519,volume:1};f.dump(0);assert.equal(f.calls.length,0);
 });
 
 test("void native transfer and StackAll refusal never emit completion events", () => {

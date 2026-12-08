@@ -67,6 +67,16 @@ try {
   assert.equal(mining.classifyMiningMaterialType({typeID: 123456789,categoryID: 25,groupID: 465}).kind, "ice");
   assert.equal(mining.classifyMiningMaterialType({typeID: 123456790,categoryID: 25,groupID: 711}).kind, "gas");
   assert.equal(mining.classifyMiningMaterialType({typeID: 123456791,categoryID: 25,groupID: 450}).kind, "ore");
+  for (const [typeID, name, kind, volume] of [[16265, "White Glaze", "ice", 1000],
+    [28444, "Compressed White Glaze", "ice", 100], [1230, "Veldspar", "ore", 0.1], [1223, "Bistot", "ore", 16]]) {
+    const type = types.resolveItemByTypeID(typeID);
+    assert.equal(type.name, name); assert.equal(type.volume, volume);
+    assert.equal(mining.classifyMiningMaterialType(type)?.kind, kind);
+    assert.equal(mining.isItemTypeAllowedInHoldFlag(type, 134), true);
+  }
+  const industry = require(path.join(root, "server/src/services/mining/miningIndustry.js"));
+  assert.equal(industry.isCompressedType(28444), true);
+  assert.equal(industry.isCompressedType(16265), false);
   const entitlement = require(path.join(root, "server/src/services/_shared/spaceLootEntitlement.js"));
   assert.equal(entitlement.sessionHasSpaceLootRight({characterID: 42}, {ownerID: 99,lootInfo: {abandoned: true}}), true);
   assert.deepEqual(blockedWrites, []);

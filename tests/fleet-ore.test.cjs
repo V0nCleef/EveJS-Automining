@@ -93,7 +93,7 @@ test("raw acceptance remains usable between compressor intervals when the miner 
   assert.equal(f.rows.filter(r=>r.locationID===101&&r.typeID===10&&r.flagID===134).reduce((n,r)=>n+r.quantity,0),20);
   assert.doesNotMatch(result.status,/Waiting for fleet compression/);
 });
-test("already compressed ore transfers while raw stays, excluding ice gas and non-ore rows",()=>{
+test("already compressed ore transfers while raw stays, excluding unrelated cargo",()=>{
   const f=fixture();f.states.get(1).compressorEnabled=true;f.add(10,20);f.add(11,30);f.add(12,40);f.tick();
   assert.equal(f.rows.filter(r=>r.locationID===102&&r.typeID===10).reduce((n,r)=>n+r.quantity,0),20);
   assert.equal(f.rows.filter(r=>r.locationID===102&&r.typeID===12).reduce((n,r)=>n+r.quantity,0),40);

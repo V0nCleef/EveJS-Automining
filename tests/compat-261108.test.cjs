@@ -36,15 +36,15 @@ test('Launcher preparation refuses a broken mining bridge before reporting login
 
 // Execute the actual native function with in-memory authorities. The bridge is
 // appended exactly as the loader does; no player DB, world, client or timer runs.
-function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate=false,deltaFails=false,nativeGrid=false,mission=false,reconcileFails=false,extractThrows=false,ignoreWaste=false,indexThrows=false}={}) {
+function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate=false,deltaFails=false,nativeGrid=false,mission=false,reconcileFails=false,extractThrows=false,ignoreWaste=false,indexThrows=false,family='ore',holdCapacity=100,unitVolume=1}={}) {
   const calls=[],items=[],ledger=[],character={boosters:[],implants:[]};
   const ship={kind:'ship',itemID:10,typeID:100,characterID:42,systemID:300,npc,position:{x:0,y:0,z:0}};
   const rock={kind:'asteroid',itemID:50,typeID:123,position:{x:10,y:0,z:0}};
   if(mission)Object.assign(rock,{dungeonMaterializedMiningRock:true,dungeonSiteInstanceID:777});
-  const state={remainingQuantity:100,yieldTypeID:123,yieldKind:'ore',unitVolume:1};
+  const state={remainingQuantity:100,yieldTypeID:123,yieldKind:family,unitVolume};
   const moduleItem={itemID:20,typeID:200,online:true,flagID:27};
   const skillMap=new Map();
-  const snapshot={family:'ore',chargeTypeID:0,miningAmountM3:10,maxRangeMeters:100,
+  const snapshot={family,chargeTypeID:0,miningAmountM3:10,maxRangeMeters:100,
     wasteVolumeMultiplier:1,wasteProbability:0.25,critChance:0.1,critQuantityMultiplier:0};
   const scene={systemID:300,staticEntities:[rock],getEntityByID:id=>id===50?rock:null,
     getTargetsForEntity:()=>[50],getEntitySurfaceDistance:()=>10,getPublicGridClusterKeyForEntity:()=> 'belt'};
@@ -97,14 +97,14 @@ function fixture({npc=false,air=false,grantFails=false,persistent=true,duplicate
     liveFittingState:{getFittedModuleItems:()=>[moduleItem],getLoadedChargeByFlag:()=>null,
       getTypeAttributeValue:(id,name)=>{calls.push(['attribute',id,name]);return id===123&&name==='ignoreMiningWaste'&&ignoreWaste?1:0;},
       isModuleOnline:item=>item.online,listHiddenModifierItems:()=>[],
-      buildShipResourceState:()=>({cargoCapacity:100,generalMiningHoldCapacity:100}),
+      buildShipResourceState:()=>({cargoCapacity:100,generalMiningHoldCapacity:holdCapacity}),
       getTypeEffectRecords:()=>[effect],getEffectTypeRecord:()=>effect,getTypeAttributeMap:()=>({})},
     itemTypeRegistry:{resolveItemByTypeID:()=>({name:'Veldspar'})},
     shipResourceStateCache:cache,
-    miningInventory:{getPreferredMiningHoldFlagForType:()=>134,getShipHoldCapacityByFlag:(_,flag)=>flag===134?100:0},
+    miningInventory:{getPreferredMiningHoldFlagForType:()=>134,getShipHoldCapacityByFlag:(_,flag)=>flag===134?holdCapacity:0},
     miningMath:{computeMiningResult:args=>{calls.push(['math',args]);return {normalQuantity:10,wastedQuantity:2,criticalHitQuantity:0,
       rewardedQuantity:10,getTotalTransferredQuantity(){return this.normalQuantity+this.criticalHitQuantity;}};}},
-    miningDogma:{isMiningEffectRecord:e=>e===effect,resolveMiningFamily:()=> 'ore',buildMiningModuleSnapshot:()=>snapshot},
+    miningDogma:{isMiningEffectRecord:e=>e===effect,resolveMiningFamily:()=>family,buildMiningModuleSnapshot:()=>snapshot},
     commandBurstRuntime:{collectModifierEntriesForItem:()=>[]},wormholeEnvironmentRuntime:{getLocationModifierSourcesForSystem:()=>[]},
     miningRuntimeState:{getMineableState:()=>state,ensureSceneMiningState(){},isMineableStaticEntity:e=>e.kind==='asteroid',
       shouldPersistMineableState:()=>persistent,applyMiningDelta(...args){calls.push(['deplete',...args]);return {success:!deltaFails,data:{depleted:false}};}},
@@ -181,6 +181,22 @@ test('bridge observes fresh cargo occupancy across cached fitting reads after tr
   f.items[0].volume=0.01;assert.equal(view().free,99.04);assert.equal(view().full,false);
   f.items.length=0;assert.equal(view().free,100);
   assert.equal(f.cache._testing.getStats().builds,1);assert.ok(f.cache._testing.getStats().hits>=4);
+});
+
+test('ice harvesters trigger automatic hold handling at the configured threshold',()=>{
+  const f=fixture({family:'ice',holdCapacity:10000,unitVolume:1000});
+  f.items.push({flagID:134,quantity:9,volume:1000});
+  assert.equal(f.api.oreHold(f.scene,f.ship,()=>true,1000,95).full,false);
+  f.items[0].quantity=10;
+  assert.equal(f.api.oreHold(f.scene,f.ship,()=>true,1000,95).full,true);
+});
+
+test('a remaining fraction that cannot fit a whole ice block triggers handling before 100 percent',()=>{
+  const f=fixture({family:'ice',holdCapacity:10500,unitVolume:1000});
+  f.items.push({flagID:134,quantity:10,volume:1000});
+  const hold=f.api.oreHold(f.scene,f.ship,()=>true,1000,100);
+  assert.equal(hold.free,500);assert.equal(hold.full,true);
+  assert.equal(f.api.oreHold(f.scene,f.ship,()=>false,1000,100).full,false,'excluded ice does not force departure');
 });
 
 test(`Start with a blank filter survives a real ${version} grid lookup and activates mining through the controller`,()=>{
