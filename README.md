@@ -1,4 +1,8 @@
-# AutoMining 1.2.38
+# AutoMining for EveJS
+
+Automate mining, drone handling, fleet boosts, and hauling in your local EveJS world. [Get the latest release](https://github.com/V0nCleef/EveJS-Automining/releases/latest).
+
+## Latest release: 1.2.38
 
 Fixes White Glaze and other ice being skipped by manual/automatic jettison and
 fleet-hangar transfers. Automatic full-hold handling now recognizes ice harvesters
@@ -63,21 +67,22 @@ relaunched or automatically adopted as managed drones. Launch still requires
 native membership, current ownership, your active ship and the existing server
 grant. Saved-state formats and the shared login-delivery runtime are unchanged.
 
-## Update
+## Install or update
 
-Update to Launcher **1.0.86** first. Close EVE clients and stop the game server,
-update the existing AutoMining entry through **Launcher > Mods**, then restart
-and log in again. Retain the existing folder and enabled state. Refresh the
-server profile after updating so Shared Mods captures the current entrypoint.
+1. Close EVE and stop the server.
+2. In **Launcher → Mods**, use **Update** for an existing AutoMining install. For a new install, download the ZIP from the latest release and use **Add ZIP**.
+3. Restart the server and log in again. If you use Shared Mods, refresh the server profile so it uses the current mod entrypoint.
+
+The mod manifest requires Launcher **1.0.86 or newer**. For the automatic managed Docker update to **1.2.38**, use a Launcher with [host-helper support introduced in 1.0.107](https://github.com/V0nCleef/evejs-launcher/releases/tag/v1.0.107), a stopped locally managed project, and the unmodified official **AutoMining 1.2.37** package.
 
 The separate AutoMining **Install/Recover** action migrates an archive companion
 to login delivery; **Recover drone groups** is the Launcher settings action for
 native group preferences. Existing ownership, hash and stopped-client checks apply.
 Native and Launcher-managed Docker delivery implementations remain available.
 
-## Validation
+## Historical validation: 1.2.30
 
-The user accepted the final Launcher1.0.86 + AutoMining1.2.30 pair with two real
+The user accepted the final Launcher 1.0.86 + AutoMining 1.2.30 pair with two real
 characters after generic group recovery. Offline checks cover ownership, group
 identity, all four selectors, login delivery, localisation and package updates.
 See [release validation](RELEASE-VALIDATION-1.2.30.md) for precise coverage/limits.
