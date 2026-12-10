@@ -1,6 +1,32 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const {createController}=require("../lib/controller"),{createPreferences}=require("../lib/preferences");
+test("first explicit Hauling draft retains a destination equal to the old hidden value across cold restart",t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"am-hauling-draft-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const filename=path.join(directory,"players.json"),id=42,session={characterID:id,shipid:100,stationid:600,sendNotification(){}};
+  const prefs=createPreferences(filename);prefs.save(id,{...prefs.get(id),job:"mining",transportStationID:600});
+  const factory=preferences=>createController(()=>({modules:()=>[]}),()=>({getSceneForSession:()=>null}),e=>{throw Error(e);},preferences);
+  const c=factory(prefs),before=c.snapshot(session),preview=c.jobProfile(session,"hauling");
+  assert.equal(preview.settings.transportStationID,0);
+  const settings={...preview.settings,transportStationID:600};
+  c.applySettings(session,JSON.stringify({settings,revision:before.revision,profileJob:"hauling"}));
+  assert.equal(c.snapshot(session).settings.transportStationID,600);
+  const restarted=factory(createPreferences(filename)).snapshot(session);
+  assert.equal(restarted.settings.job,"hauling");assert.equal(restarted.settings.transportStationID,600);
+  assert.equal(restarted.enabled,false);
+});
+
+test("explicit job drafts reject a mismatched job marker and stale revision without changing saved settings",t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"am-draft-guards-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const filename=path.join(directory,"players.json"),prefs=createPreferences(filename),session={characterID:42,shipid:100,sendNotification(){}};
+  prefs.save(42,{...prefs.get(42),job:"mining"});
+  const c=createController(()=>({modules:()=>[]}),()=>({getSceneForSession:()=>null}),e=>{throw Error(e);},prefs);
+  const preview=c.jobProfile(session,"hauling"),before=fs.readFileSync(filename,"utf8");
+  for(const marker of ["mining","unknown",true,null])
+    assert.throws(()=>c.applySettings(session,JSON.stringify({settings:preview.settings,revision:preview.revision,profileJob:marker})),/Invalid AutoMining job draft/);
+  assert.throws(()=>c.applySettings(session,JSON.stringify({settings:preview.settings,revision:"stale",profileJob:"hauling"})),/Settings changed elsewhere/);
+  assert.equal(fs.readFileSync(filename,"utf8"),before);assert.equal(c.snapshot(session).settings.job,"mining");
+});
 test("readonly job preview and saved PVE roundtrip isolate all drone settings without altering shared safety",t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"am-job-profiles-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
   const filename=path.join(directory,"players.json"),prefs=createPreferences(filename),id=42;

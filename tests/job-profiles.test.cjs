@@ -19,6 +19,15 @@ test("job switch restores archived unchanged values while explicit new draft val
   result.coreIntervals[123]=1;assert.equal(current.jobProfiles.boosting.coreIntervals[123],600);
   assert.equal(Object.hasOwn(result,"jobProfiles"),false);
 });
+test("explicit drafts retain deliberate equal-value edits without accepting a client-owned profile archive",()=>{
+  const current={job:"mining",transportStationID:600,jobProfiles:{hauling:{transportStationID:700}}};
+  const incoming={job:"hauling",transportStationID:600,jobProfiles:{mining:{ores:["forged"]}}};
+  assert.equal(switchProfile(incoming,current).transportStationID,700,"legacy hidden settings still restore the saved target profile");
+  const explicit=switchProfile(incoming,current,{explicit:true});
+  assert.equal(explicit.transportStationID,600);assert.equal(Object.hasOwn(explicit,"jobProfiles"),false);
+  assert.equal(current.jobProfiles.hauling.transportStationID,700);
+});
+
 test("first visit uses its own job defaults and same job edits do not restore stale archive",()=>{
   const current={job:"mining",compress:true,jobProfiles:{mining:{compress:false}}};
   const first=switchProfile({job:"hauling",compress:true},current);assert.equal(first.transportThreshold,95);assert.equal(first.transportStationID,0);assert.equal(first.launchDrones,false);assert.equal(first.droneGroupKey,"");assert.equal(first.recallDrones,true);

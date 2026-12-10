@@ -1,4 +1,4 @@
-# AutoMining 1.2.39 validation — pending client acceptance
+# AutoMining 1.2.39 validation
 
 Reduces repeating work while the AutoMining window is open. Unchanged state
 polls fetch the visible panel's details instead of rebuilding hidden fleet,
@@ -12,13 +12,34 @@ fresh details; unsaved drafts and settings revision checks remain in place.
 Native inventory permissions, action grants, navigation nonces, mining/ice
 handling and exact native-source guards are unchanged.
 
-Focused automated verification: 186 server cases, 70 Python worker cases,
+The first save after switching jobs also preserves explicitly edited values
+that happen to match an inactive job's old values. Previously, a selected haul
+destination could be replaced by the target job's default. Updated companions
+identify their selected draft; legacy companions retain their existing profile
+selection behavior. The server still validates settings, revision and permissions,
+rejects mismatched draft jobs, and owns the saved profile archive.
+
+Focused automated verification: 198 server cases, 70 Python worker cases,
 33 login cases and 3 fleet cases pass, plus authored HUD behavior controls.
 Workers include native marshal roundtrips. The retained legacy third-party login
 coexistence control uses its exact original native-source fixture; no hash guard
 was widened. Authored controls are not native rendered-client evidence.
 
-The new candidate is awaiting a coordinated copied-client comparison. No public
-release or new Docker/Linux gameplay qualification is claimed by this document.
-Existing EveJS version/backend declarations are preserved. Live installation,
-shared worlds and client files have not been modified.
+An actual local Windows Native EveJS 261130.2 / client 3724492 comparison used a
+synthetic pilot and more than 2,000 real station-hangar items. The earlier 1.2.39
+polling candidate made zero hidden heavy-panel render calls over 14 Mining polls;
+public 1.2.38 made 80 over 16 polls. Mean Python Refresh time was 5.56 ms versus
+10.06 ms in these short consecutive samples. These are not GPU frame times or
+a statistically controlled FPS benchmark. Mining/Fleet/Statistics rendering,
+unsaved edits through polls/tabs, Reload and Miasmos Hauling eligibility passed.
+The final first-save fix has focused save/restart, legacy and rejection controls;
+final package acceptance is recorded separately before publication.
+
+Actual installed-package headless Native controls compared full versus compact
+requests on the same server/world: 360 versus zero inventory listings, across
+40 state polls, 20 readiness rounds and 20 Statistics reads per protocol.
+
+No actual playerbots workload or reporter save was available. No new complete
+mining/hauling loop or Docker/Linux/Proton gameplay qualification is claimed.
+Existing five EveJS version/backend declarations and compatibility guards are
+preserved. No save migration is needed. The live installation was untouched.

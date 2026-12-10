@@ -2945,7 +2945,7 @@ def _am_build_window_class():
                 if self._job != 'pve' and prefs['ratDefenseEnabled'] and (not prefs['ratFighterGroupKey'] or (self._job == 'mining' or self._job == 'boosting' and prefs['mineDrones']) and
                         (not prefs['ratMiningGroupKey'] or prefs['ratMiningGroupKey'] == prefs['ratFighterGroupKey'])):
                     raise RuntimeError(_am_tr('Select different mining and fighter groups for rat response.'))
-                response = self.Request('AutoMiningSetSettings', _am_json.dumps({'settings': prefs, 'revision': self._revision}))
+                response = self.Request('AutoMiningSetSettings', _am_json.dumps({'settings': prefs, 'revision': self._revision, 'profileJob': self._job}))
                 editedDuringSave = editSerial != self._editSerial
                 self.ShowResponse(response, not editedDuringSave, preserveJobDrafts=True)
                 if editedDuringSave:

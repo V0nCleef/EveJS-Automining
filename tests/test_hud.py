@@ -94,6 +94,7 @@ class Remote:
         calls.append(('read',include)+poll);return json.dumps(dict(state,**({'catalog':catalog} if include else {})))
     def AutoMiningSetSettings(self,raw):
         p=json.loads(raw);calls.append(('save',p))
+        assert p['profileJob']==p['settings']['job'], 'Selected job drafts must preserve explicit equal-value edits on their first save'
         if p['revision']!=state['revision']:return json.dumps(dict(success=False,message='Settings changed elsewhere. Click Reload.'))
         state.update(settings=p['settings'],revision=state['revision']+'1',message='Saved.');return json.dumps(state)
     def AutoMiningControl(self,command):

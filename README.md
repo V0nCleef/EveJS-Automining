@@ -19,7 +19,20 @@ available. Special-edition hulls are distinct ship types; a similar name alone
 does not establish eligibility. If the standard Miasmos is rejected, include the
 AutoMining/EveJS versions, exact message and whether the pilot was docked.
 
-## Latest release: 1.2.38
+## Latest release: 1.2.39
+
+Reduces unnecessary background work while the AutoMining window is open.
+Routine refreshes update the visible panel and avoid repeatedly rebuilding
+hidden fleet, hauling, PVE and equipment views. Unsaved edits and Reload keep
+their existing behavior. Explicit destination/settings edits now also survive
+the first save after switching jobs.
+
+Thanks to **Scarlet Red** for reporting the recurring window-open hitches.
+Checked with local EveJS and the actual in-game window, including Miasmos
+Hauling recognition. See [1.2.39 validation](RELEASE-VALIDATION-1.2.39.md) for
+the measured scope and remaining playerbot/Docker gameplay limits.
+
+## Previous release: 1.2.38
 
 Fixes White Glaze and other ice being skipped by manual/automatic jettison and
 fleet-hangar transfers. Automatic full-hold handling now recognizes ice harvesters
