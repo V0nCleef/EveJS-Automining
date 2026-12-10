@@ -2,6 +2,23 @@
 
 Automate mining, drone handling, fleet boosts, and hauling in your local EveJS world. [Get the latest release](https://github.com/V0nCleef/EveJS-Automining/releases/latest).
 
+## Hauling with a Miasmos
+
+The standard **Miasmos** is supported by the **Hauling** job. AutoMining uses its
+native mining hold, including skill bonuses, rather than its small cargo hold.
+It does not need mining lasers, a fleet hangar or industrial command equipment.
+
+Select **Hauling**, enable **shared hauling**, choose the transport station and
+unload storage, then click **Start / Resume**. On the mining pilot, select
+**Ore handling → Request fleet pickup** and submit a pickup request. The shared
+pool assigns that request to an available hauler; it is not an automatic sweep
+of every unregistered jetcan in the system.
+
+The ship must be your active ship and its native mining-hold capacity must be
+available. Special-edition hulls are distinct ship types; a similar name alone
+does not establish eligibility. If the standard Miasmos is rejected, include the
+AutoMining/EveJS versions, exact message and whether the pilot was docked.
+
 ## Latest release: 1.2.38
 
 Fixes White Glaze and other ice being skipped by manual/automatic jettison and

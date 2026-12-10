@@ -26,6 +26,22 @@ function fixture() {
   return {transport,miner,hauler,scene,native,inventory,canRecords,members,states,events,receipts,dest,action,assign,arrive,pilot,get jets(){return jets;},get randomCalls(){return randomCalls;},setTime:n=>time=n,advance:n=>time+=n,core:v=>coreReady=v,saveFails:()=>saveError="error"};
 }
 test("eligibility is exact native type plus actual positive mining hold",()=>{const f=fixture();assert.equal(f.transport.eligibility(f.hauler.session,f.hauler.ship).eligible,true);f.hauler.ship.typeID=4363;assert.equal(f.transport.eligibility(f.hauler.session,f.hauler.ship).eligible,false);f.hauler.ship.typeID=42244;assert.equal(f.transport.eligibility(f.hauler.session,f.hauler.ship).dualRole,true);});
+
+test("standard Miasmos uses its skill-adjusted mining hold rather than its small cargo hold",()=>{
+ const f=fixture();f.native.capacity=(session,id,flag)=>({capacity:flag===134?63000:flag===5?550:0,used:0});
+ const result=f.transport.eligibility(f.hauler.session,f.hauler.ship);
+ assert.deepEqual(result,{eligible:true,dualRole:false,holdFlag:134,capacity:63000});
+});
+test("a full Miasmos remains eligible to deliver the ore already aboard",()=>{
+ const f=fixture();f.native.capacity=(session,id,flag)=>({capacity:flag===134?63000:0,used:63000});
+ assert.equal(f.transport.eligibility(f.hauler.session,f.hauler.ship).eligible,true);
+});
+test("Miasmos eligibility still requires its own active ship and a verified native mining hold",()=>{
+ for(const change of [f=>{f.hauler.session.shipid=999;},f=>{f.native.capacity=()=>({capacity:0,used:0});},
+  f=>{f.native.capacity=()=>{throw Error('native hold unavailable');};},f=>{f.native.type=()=>({published:false});}]){
+  const f=fixture();change(f);assert.equal(f.transport.eligibility(f.hauler.session,f.hauler.ship).eligible,false);
+ }
+});
 test("duplicate requests and competing haulers create only one lease",()=>{const f=fixture();f.assign();f.transport.request(f.miner.session,f.miner.s);const other=f.pilot(3,656,"transport");f.transport.tick(other.session,other.s,f.scene,other.ship);assert.equal(other.s.transportJob,undefined);assert.equal(f.transport.view(f.miner.session,f.miner.s).queue.length,1);assert.ok(f.hauler.s.transportInterrupted);});
 test("cross-system route and native arrival range precede jettison",()=>{const f=fixture();f.hauler.session.scene={...f.scene,systemID:299};f.assign();f.action("poll");assert.equal(f.hauler.s.transportJob.phase,"routePickup");assert.equal(f.jets,0);f.hauler.session.scene=f.scene;f.action("poll");f.action("authorizeWarp");f.action("warped");f.hauler.ship.radius=600;f.miner.ship.radius=100;f.hauler.ship.position.x=801;f.action("arrived");assert.equal(f.jets,0);f.hauler.ship.position.x=800;f.action("arrived");assert.equal(f.jets,1);assert.equal(f.hauler.s.transportJob.phase,"loading");});
 test("warp grant is exact, expires and is single use",()=>{const f=fixture();f.assign();f.action("poll");f.action("authorizeWarp");const a={warpType:"char",targetID:1,minRange:0,fleet:false};assert.equal(f.transport.allowNavigation(f.hauler.session,"warp",{...a,fleet:true}),false);assert.equal(f.transport.allowNavigation(f.hauler.session,"warp",a),true);assert.equal(f.transport.allowNavigation(f.hauler.session,"warp",a),false);f.action("authorizeWarp");f.advance(2001);assert.equal(f.transport.allowNavigation(f.hauler.session,"warp",a),false);});
