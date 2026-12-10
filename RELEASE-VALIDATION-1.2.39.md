@@ -32,8 +32,11 @@ public 1.2.38 made 80 over 16 polls. Mean Python Refresh time was 5.56 ms versus
 10.06 ms in these short consecutive samples. These are not GPU frame times or
 a statistically controlled FPS benchmark. Mining/Fleet/Statistics rendering,
 unsaved edits through polls/tabs, Reload and Miasmos Hauling eligibility passed.
-The final first-save fix has focused save/restart, legacy and rejection controls;
-final package acceptance is recorded separately before publication.
+The final package was then checked in the copied EveJS client: a first switch
+from Mining to Hauling, current-station selection and a single Apply retained
+the Miasmos destination. Reload and reopening retained it too. The loaded client
+save function was checked for the new draft marker. Save/restart, legacy and
+rejection controls also passed. Only disposable world/settings files were used.
 
 Actual installed-package headless Native controls compared full versus compact
 requests on the same server/world: 360 versus zero inventory listings, across
@@ -43,3 +46,9 @@ No actual playerbots workload or reporter save was available. No new complete
 mining/hauling loop or Docker/Linux/Proton gameplay qualification is claimed.
 Existing five EveJS version/backend declarations and compatibility guards are
 preserved. No save migration is needed. The live installation was untouched.
+
+This release changes host-delivered companion inputs. It does not publish an
+automatic managed-Docker transition contract that would claim those inputs are
+unchanged. Native updates use the normal release metadata; managed Docker users
+should follow the Launcher's explicit/manual review procedure. Packaged helper
+checks cover both backend declarations, not a running Docker world.
