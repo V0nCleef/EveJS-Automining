@@ -34,7 +34,9 @@ class Fixture:
     def Add(self,item,location,**kwargs):self.events.append(('add',item,location,kwargs))
     def MultiAdd(self,items,source,**kwargs):self.events.append(('multiadd',items,source,kwargs))
     def ExitDockableLocation(self):self.events.append(('undock',));self.session.stationid=None;self.session.structureid=None;self.job['phase']='routePickup'
-    def AutoMiningTransportReady(self):self.events.append(('ready',));return json.dumps(dict(success=True))
+    def AutoMiningTransportReady(self,compact=False):
+        assert compact is True
+        self.events.append(('ready',));return json.dumps(dict(success=True))
     def AutoMiningTransportAction(self,id,action,raw):
         payload=json.loads(raw);self.events.append(('rpc',action,payload));assert id=='one'
         if action!='poll' and action!='cancel':assert payload['nonce']==self.job['nonce']

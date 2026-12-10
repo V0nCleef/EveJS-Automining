@@ -51,7 +51,7 @@ def _am_fleet_management_poll(token):
         while (_am_fleet_management_token is token and getattr(session, 'charid', None) == token[0]
                and globals().get('_am_is_active', lambda: True)()):
             try:
-                sm.RemoteSvc('miningScanMgr').AutoMiningFleetReady()
+                sm.RemoteSvc('miningScanMgr').AutoMiningFleetReady(True)
             except Exception:
                 pass
             _am_blue.pyos.synchro.SleepWallclock(5000)

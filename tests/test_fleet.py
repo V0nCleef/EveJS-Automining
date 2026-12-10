@@ -7,6 +7,18 @@ import unittest
 
 
 class FleetTests(unittest.TestCase):
+    def test_idle_heartbeat_requests_compact_reply_and_stops_with_its_owner(self):
+        calls=[];active=[True];token=(42,object())
+        service=NS(AutoMiningFleetReady=lambda compact:calls.append(compact))
+        scope=dict(session=NS(charid=42),sm=NS(RemoteSvc=lambda _:service),
+                   _am_uthread=NS(new=lambda *args:None),_am_is_active=lambda:active[0],
+                   _am_blue=NS(pyos=NS(synchro=NS(SleepWallclock=lambda ms:active.__setitem__(0,False)))),
+                   EveCommandService=type('Commands',(),{'__notifyevents__':[]}))
+        exec((Path(__file__).resolve().parents[1]/'client/fleet.py').read_text(),scope)
+        scope['_am_fleet_management_token']=token
+        scope['_am_fleet_management_poll'](token)
+        self.assertEqual(calls,[True]);self.assertIsNone(scope['_am_fleet_management_token'])
+
     def test_matching_native_fleet_id_still_refreshes_truncated_roster(self):
         fleet = object()
         members = {42: 'Lincoln'}

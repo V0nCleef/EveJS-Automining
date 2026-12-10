@@ -25,7 +25,7 @@ function fixture(job = "mining") {
   const controller = createController(() => ({ modules: () => [] }), () => ({ getSceneForSession: () => scene }),
     error => { throw Error(error); }, { get: () => ({ job, stationID: 600, fuelStationID: 601,
       transportStationID: 602, pveHomeStationID: 603 }), save() {} }, null, destinations, null, null, {
-      industrial: { snapshot: view("industrial", { modules: [] }) },
+      industrial: { snapshot: view("industrial", { modules: [] }), stop() {} },
       boosters: { snapshot: view("boosters", []) }, transport: { view: view("transport", { eligible: true }) },
       pve: { view: view("pve", { status: "PVE stopped." }) }, pveAmmo: { view: view("ammo", { ready: false }) },
       fleetGroups: { view: view("fleet", { roster: [] }) },
@@ -83,4 +83,63 @@ test("initial, reload, changed revision and legacy requests keep the complete sn
   // Match the native wire's supported string representations as well.
   assert.equal(Object.hasOwn(f.rpc(false, Buffer.from("mining"), { type: "wstring", value: revision }), "fleet"), false);
   assert.throws(() => f.controller.snapshot({}, { panel: "mining", revision }), /character session/);
+});
+
+test("PVE readiness reuses only its own view and invalidates on settings changes", () => {
+  for (const job of ["mining", "pve"]) {
+    const f = fixture(job), initial = f.controller.workerSnapshot(f.session);
+    assert(initial.storage);
+    f.calls.length = 0;
+    for (let i = 0; i < 20; i++) {
+      const current = f.controller.workerSnapshot(f.session);
+      assert.equal(current.partial, true);
+      assert.equal(current.revision, initial.revision);
+      assert.equal(Object.hasOwn(current, "transport"), false);
+      assert.equal(Object.hasOwn(current, "pve"), job === "pve");
+    }
+    assert.deepEqual([...new Set(f.calls)].sort(), job === "pve" ? ["ammo", "pve"] : []);
+    f.controller.applySettings(f.session, JSON.stringify({ revision: initial.revision,
+      settings: { ...initial.settings, order: "largest" } }));
+    const changed = f.controller.workerSnapshot(f.session);
+    assert.notEqual(changed.revision, initial.revision);
+    assert(changed.storage);
+  }
+});
+
+test("compact heartbeat/statistics RPCs preserve actions and errors without hidden snapshots; legacy replies stay full", () => {
+  const session = { characterID: 42 }, calls = [];
+  let blocked = false;
+  const ready = name => (...args) => {
+    calls.push(name); assert.equal(args[0], session);
+    if (blocked) throw Error("Current action refused");
+    return true;
+  };
+  const controller = {
+    snapshot() { calls.push("full"); return { legacy: true }; },
+    workerSnapshot() { calls.push("worker"); return { pve: { job: { id: "current", nonce: "live" } } }; },
+    transportReady: ready("transport"), fleetReady: ready("fleet"), pveReady: ready("pve"),
+    pveHeartbeat: ready("heartbeat"), statistics: ready("statistics"),
+  };
+  class Service {}
+  installHUD(Service, controller, () => []);
+  const service = new Service();
+  for (const [method, args, name] of [
+    ["TransportReady", [], "transport"], ["FleetReady", [], "fleet"],
+    ["PVEHeartbeat", ["current"], "heartbeat"], ["Statistics", ["pilot", "session"], "statistics"],
+    ["PVEReady", [], "pve"],
+  ]) {
+    calls.length = 0;
+    const reply = JSON.parse(service["Handle_AutoMining" + method]([...args, true], session));
+    assert.equal(reply.success, true);
+    assert.equal(reply.legacy, undefined);
+    assert.deepEqual(calls, method === "PVEReady" ? [name, "worker"] : [name]);
+    if (method === "PVEReady") assert.equal(reply.pve.job.nonce, "live");
+    calls.length = 0;
+    assert.equal(JSON.parse(service["Handle_AutoMining" + method](args, session)).legacy, true);
+    assert.deepEqual(calls, [name, "full"]);
+    blocked = true; calls.length = 0;
+    const refused = JSON.parse(service["Handle_AutoMining" + method]([...args, true], session));
+    assert.equal(refused.success, false); assert.match(refused.message, /refused/);
+    assert.deepEqual(calls, [name]); blocked = false;
+  }
 });

@@ -402,7 +402,8 @@ assert quick._intervalDraft['core']['28668']==90
 stats_total=dict(volume=15,units=150,moduleVolume=10,droneVolume=5,deliveries=2,docks=1,trips=1,
                  elapsedSeconds=60,averageVolumePerHour=900,ores=[dict(typeID=123,units=150,volume=15)],recent=[])
 stats_payload=dict(revision=1,view='pilot',period='session',trackedSince=1000,totals=stats_total)
-def remote_statistics(self,view,period):
+def remote_statistics(self,view,period,compact=False):
+    assert compact is True
     calls.append(('statistics',view,period));return json.dumps(dict(success=True,statistics=stats_payload))
 def remote_sessions(self,offset,limit):
     calls.append(('sessions',offset,limit));return json.dumps(dict(success=True,sessions=dict(total=1,offset=offset,limit=limit,rows=[dict(started=1000,ended=61000,durationSeconds=60,totals=stats_total)])))

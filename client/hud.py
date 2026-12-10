@@ -1834,7 +1834,7 @@ def _am_build_window_class():
                 return
             self._busy = True
             try:
-                response = self.Request('AutoMiningStatistics', self.statsView.GetValue(), self.statsPeriod.GetValue())
+                response = self.Request('AutoMiningStatistics', self.statsView.GetValue(), self.statsPeriod.GetValue(), True)
                 self.RenderStatistics(response['statistics'])
             except Exception as error:
                 self.SetNotice(text(_am_status(error)))

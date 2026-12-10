@@ -31,7 +31,9 @@ class Fixture:
     def CmdWarpToStuff(self,*args,**kwargs):self.events.append(('warp',args,kwargs))
     def CmdOrbit(self,*args):self.events.append(('orbit',args))
     def ExitDockableLocation(self):self.events.append(('undock',));self.session.stationid=None;self.job['phase']='routeBelt'
-    def AutoMiningPVEReady(self):self.events.append(('ready',));return json.dumps(dict(success=True))
+    def AutoMiningPVEReady(self,compact=False):
+        assert compact is True
+        self.events.append(('ready',));return json.dumps(dict(success=True))
     def AutoMiningPVEAction(self,id,action,raw):
         payload=json.loads(raw);self.events.append(('rpc',action,payload));assert id=='job'
         if action not in ('poll','cancel'):assert payload['nonce']==self.job['nonce']

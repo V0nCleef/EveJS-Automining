@@ -98,18 +98,21 @@ class Fixture:
             raise RuntimeError('drone readiness unavailable')
         return json.dumps(dict(success=True))
 
-    def AutoMiningTransportReady(self):
+    def AutoMiningTransportReady(self, compact=False):
+        assert compact is True
         self.requests.append(('transport-ready',))
         if self.fail_transport_ready:
             self.fail_transport_ready -= 1
             raise RuntimeError('transport readiness unavailable')
         return json.dumps(dict(success=True))
 
-    def AutoMiningFleetReady(self):
+    def AutoMiningFleetReady(self, compact=False):
+        assert compact is True
         self.requests.append(('fleet-ready',))
         return json.dumps(dict(success=True))
 
-    def AutoMiningPVEReady(self):
+    def AutoMiningPVEReady(self, compact=False):
+        assert compact is True
         self.requests.append(('pve-ready',))
         return json.dumps(dict(success=True))
 
@@ -222,7 +225,8 @@ class LoginTests(unittest.TestCase):
     def test_readiness_does_not_start_sibling_jobs_after_session_generation_changes(self):
         f = Fixture(); f.session.charid = 42
         h = f.install()
-        def changed_during_transport_ready():
+        def changed_during_transport_ready(compact=False):
+            self.assertTrue(compact)
             f.requests.append(('transport-ready',)); h.generation += 1; h.ready = False
             return json.dumps(dict(success=True))
         f.AutoMiningTransportReady = changed_during_transport_ready

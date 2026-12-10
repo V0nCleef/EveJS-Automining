@@ -277,7 +277,7 @@ def _am_transport_ready():
             starmap.SetWaypoints(previous.get('old', []))
         settings.char.ui.Set('evejsAutoMiningTransport', None)
     # Reconnect only restores an owned route. It never replays inventory moves.
-    sm.RemoteSvc('miningScanMgr').AutoMiningTransportReady()
+    sm.RemoteSvc('miningScanMgr').AutoMiningTransportReady(True)
 def _am_transport_idle(character, token):
     global _am_transport_heartbeat
     try:
@@ -289,7 +289,7 @@ def _am_transport_idle(character, token):
                 return
             if not _am_transport_job or not _am_transport_job.valid():
                 try:
-                    sm.RemoteSvc('miningScanMgr').AutoMiningTransportReady()
+                    sm.RemoteSvc('miningScanMgr').AutoMiningTransportReady(True)
                 except Exception:
                     pass
     finally:

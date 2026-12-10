@@ -89,21 +89,22 @@ class DeploymentTests(unittest.TestCase):
     def test_independent_heartbeat_runs_during_owned_worker_without_polling_or_consuming_nonce(self):
         f=deployment();token=(f.session.charid,object());f.scope['_am_pve_heartbeat']=token;nonce=f.worker.nonce
         f.scope['_am_blue'].pyos.synchro.SleepWallclock=lambda ms:None
-        def heartbeat(id):
+        def heartbeat(id,compact=False):
+            self.assertTrue(compact)
             f.events.append(('heartbeat',id));f.active=False
         f.AutoMiningPVEHeartbeat=heartbeat
         f.scope['_am_pve_idle'](f.session.charid,token)
         self.assertIn(('heartbeat','job'),f.events);self.assertEqual(f.worker.nonce,nonce);self.assertFalse(any(e[0]=='rpc' for e in f.events))
     def test_native_selected_drone_group_attestation_is_scoped_to_current_ship_and_saved_pve_group(self):
         f=deployment();key='["combat","one"]';reports=[]
-        f.AutoMiningPVEReady=lambda:json.dumps(dict(success=True,pveDronesEnabled=True,pveDroneGroupKey=key))
+        f.AutoMiningPVEReady=lambda *args:json.dumps(dict(success=True,pveDronesEnabled=True,pveDroneGroupKey=key))
         f.AutoMiningPVEAmmoGroups=lambda raw:reports.append(json.loads(raw)) or json.dumps(dict(success=True))
         control=NS(GetGroupByID=lambda group:dict(droneIDs=[888,777]))
         with patch.dict(sys.modules,{'eve':NS(),'eve.client':NS(),'eve.client.script':NS(),'eve.client.script.ui':NS(),
             'eve.client.script.ui.inflight':NS(),'eve.client.script.ui.inflight.drones':NS(),
             'eve.client.script.ui.inflight.drones.droneGroupsController':NS(GetDroneGroupsController=lambda:control)}):
             f.scope['_am_pve_ready_response']();self.assertEqual(reports,[dict(shipID=100,groupKey=key,ids=[777,888])])
-            f.AutoMiningPVEReady=lambda:(setattr(f.session,'shipid',101) or json.dumps(dict(success=True,pveDronesEnabled=True,pveDroneGroupKey=key)))
+            f.AutoMiningPVEReady=lambda *args:(setattr(f.session,'shipid',101) or json.dumps(dict(success=True,pveDronesEnabled=True,pveDroneGroupKey=key)))
             self.assertFalse(f.scope['_am_pve_ready_response']()['success']);self.assertEqual(len(reports),1)
     def test_idle_anchor_rat_and_anchor_again_use_exact_grants_and_invalid_anchor_never_moves(self):
         f=deployment('engaging');f.job.update(targetID=200,orbitKind='escort',orbitRange=10000,anchor=dict(characterID=2,shipID=200,systemID=300))

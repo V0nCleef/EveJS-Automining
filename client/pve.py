@@ -413,7 +413,7 @@ def _am_pve_idle(character, token):
                 # while native recall/warp RPCs block the movement worker.
                 # It never consumes a navigation grant or changes our nonce.
                 if _am_pve_job and _am_pve_job.valid():
-                    sm.RemoteSvc('miningScanMgr').AutoMiningPVEHeartbeat(_am_pve_job.id)
+                    sm.RemoteSvc('miningScanMgr').AutoMiningPVEHeartbeat(_am_pve_job.id, True)
                 else:
                     _am_pve_prepare(_am_pve_ready_response())
             except Exception:
@@ -426,7 +426,7 @@ def _am_pve_idle(character, token):
 def _am_pve_ready_response():
     character, ship = session.charid, session.shipid
     remote = sm.RemoteSvc('miningScanMgr')
-    response = _am_json.loads(remote.AutoMiningPVEReady())
+    response = _am_json.loads(remote.AutoMiningPVEReady(True))
     if session.charid != character or session.shipid != ship or not globals().get('_am_is_active', lambda: True)():
         return dict(success=False)
     key = response.get('pveDroneGroupKey')
