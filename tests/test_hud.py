@@ -90,8 +90,8 @@ class Remote:
         calls.append(('profile',job))
         settings=dict(profile_contract[job]['settings'],**state['settings']);settings['job']=job
         return json.dumps(dict(state,job=job,fields=profile_contract[job]['fields'],settings=settings))
-    def AutoMiningGetState(self,include):
-        calls.append(('read',include));return json.dumps(dict(state,**({'catalog':catalog} if include else {})))
+    def AutoMiningGetState(self,include,*poll):
+        calls.append(('read',include)+poll);return json.dumps(dict(state,**({'catalog':catalog} if include else {})))
     def AutoMiningSetSettings(self,raw):
         p=json.loads(raw);calls.append(('save',p))
         if p['revision']!=state['revision']:return json.dumps(dict(success=False,message='Settings changed elsewhere. Click Reload.'))
@@ -1321,3 +1321,47 @@ boost_self.RenderIndustrial(dict(modules=[dict(itemID=888,typeID=62590,kind='cor
     defaultSeconds=75,intervalSeconds=75,active=False,manualPaused=True)],fuel={}),True)
 assert boost_self._moduleRows[888].text==scope['_am_tr']('Paused manually. Use Start / Resume.')
 print('PASS: Boosting self-compression edits and reloads the existing job setting; manually paused equipment shows a translated restart notice.')
+
+# Repeated partial polls must not clear/rebuild hidden panel widgets. Reloads,
+# changed revisions, dirty drafts and old-server full replies keep their contract.
+polling=cls();polling.ApplyAttributes({})
+renders=[]
+for name in ('RenderPVE','RenderPVEAmmo','RenderFleet','RenderTransport','RenderIndustrial'):
+    setattr(polling,name,(lambda name:lambda value,*unused:renders.append((name,value)))(name))
+pollbase=dict(base,settings=dict(personal_settings,job='mining'),revision='poll-0',fleetOverride=None,fleetFilter=None,
+              pve={},pveAmmo={},fleet={},transport={},industrial={},fuelStorage={'key':'personal','label':'Personal item hangar'},catalog=icon_catalog)
+polling.ShowResponse(pollbase,True)
+assert len(renders)==6  # A full settings load also restores industrial interval drafts.
+renders[:]=[]
+partial=dict((key,value) for key,value in pollbase.items() if key not in
+             ('pve','pveAmmo','fleet','transport','industrial','fuelStorage','catalog'))
+partial['partial']=True
+count=len(widgets)
+for unused in range(20):polling.ShowResponse(partial)
+assert not renders and len(widgets)==count
+assert polling._lastResponse['fuelStorage']==pollbase['fuelStorage'] and 'pve' in polling._lastResponse
+poll_requests=[]
+def poll_request(method,*args):
+    poll_requests.append((method,)+args)
+    return partial if args[-1]==partial['revision'] else pollbase
+polling.Request=poll_request
+polling.Refresh()
+assert poll_requests[-1]==('AutoMiningGetState',False,'mining','poll-0')
+polling.tabs.SelectByIdx(11)
+assert queued[-1][0]==polling.Refresh and polling._page=='fleet'
+polling.Refresh()
+assert poll_requests[-1][2]=='fleet'
+polling._dirty=True
+polling.ShowResponse(dict(pollbase,revision='poll-1'))
+assert polling._revision=='poll-0' and polling._dirty
+partial['revision']='poll-1'
+polling.Refresh()
+assert poll_requests[-1][-1]=='poll-1' and polling._revision=='poll-0' and polling._dirty
+polling.Refresh(True)
+assert poll_requests[-1][-1] is None and not polling._dirty
+assert 'partial' not in polling._lastResponse
+renders[:]=[]
+polling.Request=lambda method,*args:pollbase  # Older servers ignore the extra arguments.
+polling.Refresh()
+assert len(renders)==5 and polling._lastResponse==pollbase
+print('PASS: 20 unchanged partial polls create no widgets or hidden panel renders; navigation requests fresh details, cached metadata survives, remote revisions preserve drafts, Reload forces a complete read and older servers still work.')

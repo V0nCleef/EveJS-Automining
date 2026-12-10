@@ -398,6 +398,8 @@ def _am_build_window_class():
                 _am_uthread.new(self.window.StatisticsWork)
             elif self.window._page == 'filter':
                 self.window.DrawLists()
+            if changed and animate and self.window._revision is not None:
+                _am_uthread.new(self.window.Refresh)
 
     class AutoMiningWindow(Window):
         default_windowID = 'EveJSAutoMiningSettings'
@@ -2479,7 +2481,11 @@ def _am_build_window_class():
                 eval(compile(__import__('zlib').decompress(__import__('base64').b64decode(source)), '<automining-fleet-command>', 'exec'), globals())
                 return self.ShowResponse(response, replaceDraft, draft, preserveJobDrafts)
             if not draft:
-                self._lastResponse = response
+                # Partial polls leave hidden panel details intact. Keep them
+                # for job drafts, but only render fields present in this reply.
+                merged = dict(self._lastResponse or {}) if response.get('partial') else {}
+                merged.update(response)
+                self._lastResponse = merged
                 if replaceDraft and not preserveJobDrafts:
                     self._jobDrafts = {}
             status = ('<b>%s</b> - ' % _am_tr('ON' if response['enabled'] else 'OFF')) + text(_am_status(response['status']))
@@ -2516,11 +2522,16 @@ def _am_build_window_class():
                 'Start the Mining job before requesting pickup.')
             self.requestPickupHint.text = _am_tr(pickupHint)
             self.requestPickupButton.hint = self.requestPickupHint.text
-            self.RenderPVE(response.get('pve') or {})
-            self.RenderPVEAmmo(response.get('pveAmmo') or {})
-            self.RenderFleet(response.get('fleet') or {})
-            self.RenderTransport(response.get('transport') or {})
-            self.RenderIndustrial(response.get('industrial') or {})
+            if 'pve' in response:
+                self.RenderPVE(response['pve'] or {})
+            if 'pveAmmo' in response:
+                self.RenderPVEAmmo(response['pveAmmo'] or {})
+            if 'fleet' in response:
+                self.RenderFleet(response['fleet'] or {})
+            if 'transport' in response:
+                self.RenderTransport(response['transport'] or {})
+            if 'industrial' in response:
+                self.RenderIndustrial(response['industrial'] or {})
             self.boosterCompressionStatus.text = text(_am_status(response.get('compressionStatus', ''))) if response.get('settings', {}).get('compress') else ''
             self.fleetFilterNotice.text = (_am_tr('Fleet order active: %s. Your personal filter stays saved.',
                 ', '.join(response['fleetFilter'])) if response.get('fleetFilter') is not None else '')
@@ -2664,7 +2675,8 @@ def _am_build_window_class():
             self._busy = True
             editSerial = self._editSerial
             try:
-                response = self.Request('AutoMiningGetState', not bool(self._catalog))
+                revision = None if replaceDraft else (self._lastResponse or {}).get('revision')
+                response = self.Request('AutoMiningGetState', not bool(self._catalog), self._page, revision)
                 if self.ValidCharacter():
                     self.ShowResponse(response, replaceDraft and editSerial == self._editSerial)
                     if replaceDraft and editSerial == self._editSerial:
