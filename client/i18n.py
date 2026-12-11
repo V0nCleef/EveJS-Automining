@@ -2,6 +2,7 @@
 # AutoMining HUD translations. Kept inside the login companion so each client
 # uses its own language; saved settings and wire values always remain English.
 import re as _am_re
+import numbers as _am_numbers
 
 
 def _am_language():
@@ -960,13 +961,70 @@ _AM_ZH_PATTERNS = [
 ]
 
 
+def _am_number(value, decimals=0):
+    # Retail's eveformat.number groups through the client formatter, which
+    # uses the client language's separators. The fallback serves tests and
+    # any build without it. A value that is not a number shows as written.
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return unicode(value)
+    try:
+        import localization as _am_localization
+        return _am_localization.formatters.FormatNumeric(value, useGrouping=True, decimalPlaces=decimals)
+    except Exception:
+        return u'{0:,.{1}f}'.format(value, decimals)
+
+
+# Quantities that can be fractional (m3, damage, minutes, percent) always show
+# this many decimals, even when whole: 78874 m3 reads 78,874.00.
+_AM_FRACTION_DECIMALS = 2
+# One %-conversion: flags and width, then precision, then the conversion type.
+_AM_FORMAT_SPEC = _am_re.compile(r'%([-+ #0]*\d*)(?:\.(\d+))?([a-zA-Z%])')
+
+
+def _am_is_figure(value):
+    # A finite number; True and False are not figures.
+    return (isinstance(value, _am_numbers.Real) and not isinstance(value, bool) and
+            value == value and value not in (float('inf'), float('-inf')))
+
+
+def _am_format(template, *values):
+    # Fill a %-template with every figure grouped: %d is a whole count, %.0f a
+    # rounded whole, any other %f two decimals, and a number given to %s shows
+    # decimals only when it has a fraction. Other values, conversions with a
+    # flag or width, and other conversion types format as written.
+    queue = list(values)
+
+    def fill(match):
+        flagsAndWidth, precision, kind = match.groups()
+        if kind == '%':
+            return '%'
+        value = queue.pop(0)
+        if flagsAndWidth or kind not in 'sdif' or not _am_is_figure(value):
+            return match.group(0) % (value,)
+        if kind in 'di':
+            return _am_number(int(value))
+        if kind == 'f':
+            return _am_number(value, 0 if precision == '0' else _AM_FRACTION_DECIMALS)
+        return _am_number(value, 0 if value == int(value) else _AM_FRACTION_DECIMALS)
+    try:
+        result = _AM_FORMAT_SPEC.sub(fill, template)
+    except IndexError:
+        result = None
+    if result is None or queue:
+        # Too few or too many values: let % raise the TypeError it always has.
+        return template % values
+    return result
+
+
 def _am_tr(source, *values):
     language = _am_language()
     catalogue = _AM_ZH if language == 'zh' else _AM_TRANSLATIONS.get(language, {})
     result = catalogue.get(source, source)
     if language != 'en':
         result = result.replace('AutoMining', _AM_NAMES[language])
-    return result % values if values else result
+    return _am_format(result, *values) if values else result
 
 
 def _am_status(value):

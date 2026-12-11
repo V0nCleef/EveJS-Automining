@@ -54,6 +54,33 @@ for language in ('de', 'fr', 'es', 'it', 'ru', 'ja', 'ko'):
 scope['session'].languageID = 'EN'
 assert scope['_am_language']() == 'en'
 assert scope['_am_tr']('Mining') == 'Mining'
+# Every figure is grouped; fractional quantities always keep two decimals.
+assert scope['_am_tr']('Harvested: %.1f m3 | Units: %s', 78874, 1250) == 'Harvested: 78,874.00 m3 | Units: 1,250'
+assert scope['_am_tr']('Ore hold: %.1f / %.1f m3 (%.1f%%)', 1234.5, 50000, 2.469) == 'Ore hold: 1,234.50 / 50,000.00 m3 (2.47%)'
+assert scope['_am_tr']('Automatic range: %.0f m | Orbit setting: %.0f m | Weapons: %d', 12000.6, 8500, 3) == 'Automatic range: 12,001 m | Orbit setting: 8,500 m | Weapons: 3'
+assert scope['_am_tr']('Loaded: %d | Cargo: %d', 1234567, 7.9) == 'Loaded: 1,234,567 | Cargo: 7'
+assert scope['_am_tr']('Selected job: %s', 'Mining') == 'Selected job: Mining'
+assert scope['_am_tr']('Next activation: %s s', 86400) == 'Next activation: 86,400 s'
+assert scope['_am_tr']('Equipment default: %s s | Fitted cycle: %s s', 60.0, 2.5) == 'Equipment default: 60 s | Fitted cycle: 2.50 s'
+assert scope['_am_tr']('Docks: %s | Unloads: %s', True, None) == 'Docks: True | Unloads: None'
+assert scope['_am_tr']('Next activation: %s s', float('inf')) == 'Next activation: inf s'
+assert scope['_am_tr']('Damage dealt: %.1f', float('nan')) == 'Damage dealt: nan'
+assert scope['_am_number'](-1234.5, 2) == '-1,234.50' and scope['_am_number'](999) == '999'
+assert scope['_am_number'](None) == 'None' and scope['_am_number']('n/a', 2) == 'n/a'
+# In game the client's own formatter supplies the language's separators.
+native_calls = []
+def native_format(value, useGrouping=False, decimalPlaces=None, leadingZeroes=None):
+    native_calls.append((value, useGrouping, decimalPlaces))
+    return '78 874,00' if decimalPlaces else '1 250'
+sys.modules['localization'] = SimpleNamespace(GetLanguageID=lambda: 'en-us', formatters=SimpleNamespace(FormatNumeric=native_format))
+assert scope['_am_tr']('Harvested: %.1f m3 | Units: %s', 78874, 1250) == 'Harvested: 78 874,00 m3 | Units: 1 250'
+assert native_calls == [(78874.0, True, 2), (1250.0, True, 0)], native_calls
+def broken_format(*args, **kwargs):
+    raise ValueError('formatter unavailable')
+sys.modules['localization'].formatters.FormatNumeric = broken_format
+assert scope['_am_number'](78874, 2) == '78,874.00'
+del sys.modules['localization']
+print('PASS: figures are grouped with two decimals for fractional quantities, through the native client formatter when present.')
 for language in ('de','fr','es','it','ru','zh','ja','ko'):
     scope['session'].languageID=language.upper()
     source='AutoMining stopped for %d fleet pilot(s). Recall ordered: %d. Recall failures: %d.'
@@ -74,7 +101,7 @@ for language in ('de','fr','es','it','ru','zh','ja','ko'):
         assert scope['_am_tr'](source)!=source,(language,source)
     assert scope['_am_status']('Fleet coordination paused: Invalid fleet preset.')!='Fleet coordination paused: Invalid fleet preset.',language
     value=scope['_am_tr']('Automatic range: %.0f m | Current orbit: %.0f m | Weapons: %d',12000,8500,3)
-    assert '12000' in value and '8500' in value and '3' in value,language
+    assert '12,000' in value and '8,500' in value and '3' in value,language
 print('PASS: Jobs/PVE/fleet fixed messages, native hints/sections and parameter templates in all nine languages.')
 for language in ('de','fr','es','it','ru','zh','ja','ko'):
     scope['session'].languageID=language.upper()
@@ -87,7 +114,7 @@ for language in ('de','fr','es','it','ru','zh','ja','ko'):
     for source in ('Collected m3','Delivered m3','Completed pickups','Transport deliveries','Rats destroyed','Damage dealt','Rat destroyed.'):
         assert scope['_am_tr'](source)!=source,(language,source)
     result=scope['_am_tr']('PVE rats destroyed: %d | Damage dealt: %.1f',4,1234.5)
-    assert '4' in result and '1234.5' in result,language
+    assert '4' in result and '1,234.50' in result,language
     source='Fleet ore reception paused: Native fleet ore transfer could not be confirmed.'
     assert scope['_am_status'](source)!=source,language
 print('PASS: PVE/hauling statistics and collector statuses/templates in all nine languages.')
@@ -197,5 +224,5 @@ for language in ('de','fr','es','it','ru','zh','ja','ko'):
                    'Automatic range follows your highest-DPS weapon, ammunition and skills.', 'Escorting the selected pilot.'):
         assert bundle_scope['_am_status'](source)!=source,(language,source)
     value=bundle_scope['_am_tr']('Automatic range: %.0f m | Orbit setting: %.0f m | Weapons: %d',12000,8500,3)
-    assert all(number in value for number in ('12000','8500','3'))
+    assert all(number in value for number in ('12,000','8,500','3'))
 print('PASS: escort idle/combat return explanation, highest-DPS range, requested orbit setting and idle status are complete in all nine emitted languages.')
