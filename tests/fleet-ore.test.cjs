@@ -1,6 +1,16 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {createFleetOre}=require("../lib/fleetOre");
+test("Lyra separates a single approach from a completed deposit",()=>{
+  const f=fixture(),seen=require('./support/lyra.cjs')(f.miner);f.add();
+  f.ships.get(2).position.x=20000;f.minerTick(0,{full:true});f.minerTick(5000,{full:true});seen("fleetApproach");
+  f.ships.get(2).position.x=2500;f.minerTick(10000,{full:false});seen("fleetApproach");
+  f.tick(10000);f.tick(15000);seen("fleetApproach","fleetDelivery");
+  for(const deny of ['voidMove','refuse']){
+    const g=fixture(),empty=require('./support/lyra.cjs')(g.miner);g.add();g[deny]();g.tick(10000);empty();
+  }
+});
+
 function fixture(wantsCompression=undefined){
   let now=0,refuse=false,voidMove=false,compression=false,guestAccess=true,serial=1000;const calls=[],rows=[],sessions=new Map(),states=new Map(),ships=new Map();
   const fleet={fleetID:10,members:new Map([[1,{}],[2,{}]])};

@@ -1,6 +1,27 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const {createController}=require("../lib/controller"),{createPreferences}=require("../lib/preferences");
+test("Boosting unload opts in separately, validates and persists without clobbering Mining or Hauling",t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"am-boost-draft-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const filename=path.join(directory,"players.json"),id=42,session={characterID:id,shipid:100,stationid:600,sendNotification(){}};
+  const prefs=createPreferences(filename);
+  prefs.save(id,{...prefs.get(id),job:"mining",stationID:600,storageKey:"personal",oreMode:"unload",haulThreshold:78,
+    jobProfiles:{hauling:{transportStationID:777,transportStorageKey:"personal"}}});
+  const factory=()=>createController(()=>({modules:()=>[]}),()=>({getSceneForSession:()=>null}),e=>{throw Error(e);},createPreferences(filename),null,
+    {station:id=>({stationID:id}),storage:(_,id,key)=>({key})});
+  const c=factory(),before=c.snapshot(session),preview=c.jobProfile(session,"boosting");
+  assert.equal(preview.settings.boostUnload,false);
+  const save=p=>c.applySettings(session,JSON.stringify({settings:{...preview.settings,boostUnload:true,haulThreshold:92,...p},
+    revision:before.revision,profileJob:"boosting"}));
+  assert.throws(()=>save({stationID:0}),/station/);
+  save({stationID:600,storageKey:"personal"});
+  const cold=factory(),active=cold.snapshot(session).settings;
+  assert.equal(active.boostUnload,true);assert.equal(active.haulThreshold,92);
+  const mining=cold.jobProfile(session,"mining").settings;
+  assert.equal(mining.oreMode,"unload");assert.equal(mining.haulThreshold,78);
+  assert.equal(mining.stationID,600);
+  assert.equal(cold.jobProfile(session,"hauling").settings.transportStationID,777);
+});
 test("first explicit Hauling draft retains a destination equal to the old hidden value across cold restart",t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"am-hauling-draft-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
   const filename=path.join(directory,"players.json"),id=42,session={characterID:id,shipid:100,stationid:600,sendNotification(){}};

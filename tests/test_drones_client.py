@@ -77,14 +77,27 @@ class Fixture:
             self.group['droneIDs'].update(self.pending)
             # Exercise the native state refresh path after the first four polls.
 
-    def run(self):
+    def run(self, kind='arrival'):
         with patch.dict(sys.modules, self.modules):
-            self.scope['_am_launch_drones_work'](json.dumps({'id': 'grant', 'characterID': 42, 'shipID': 10,
+            self.scope['_am_launch_drones_work'](json.dumps({'id': 'grant', 'kind':kind, 'characterID': 42, 'shipID': 10,
                                                            'groupKey': json.dumps(['Miners', 'group'])}))
         return self.result
 
 
 class DroneLaunchTests(unittest.TestCase):
+    def test_lyra_launch_requires_new_visible_members(self):
+        for kind,action in [('arrival','launch'),('ratFighters','swap'),('ratMiners','swap')]:
+            f=Fixture()
+            observed=[]
+            f.scope['_am_lyra_event']=lambda *args:observed.append(args)
+            f.run(kind)
+            self.assertEqual(observed,[('drone','grant',action)])
+        f=Fixture()
+        f.active=False
+        observed=[]
+        f.scope['_am_lyra_event']=lambda *args:observed.append(args)
+        f.run()
+        self.assertFalse(observed)
     def test_stack_split_reports_all_five_native_group_members(self):
         f = Fixture()
         result = f.run()

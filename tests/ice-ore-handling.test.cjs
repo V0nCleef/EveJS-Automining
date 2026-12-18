@@ -1,6 +1,15 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
 const path = require("node:path"), Module = require("node:module");
+for(const type of [16265,28444,1230,1223])test('Lyra only confirms real jetcan and fleet deposits for '+type,()=>{
+  const f=fixture(),received=require('./support/lyra.cjs')(f.miner);
+  f.dump();received();f.add(type,2);f.auto(false);received();f.auto(true);received('jettison');
+  const g=fixture(),delivery=require('./support/lyra.cjs')(g.miner);
+  g.add(type,2);g.access(false);g.receive();delivery();
+  const h=fixture(),ok=require('./support/lyra.cjs')(h.miner);
+  h.add(type,2);h.add(type,1);h.receive();ok('fleetDelivery');
+});
+
 const { createOreHandling } = require("../lib/oreHandling");
 const { createFleetOre } = require("../lib/fleetOre");
 
@@ -94,7 +103,7 @@ function fixture({ classification = true } = {}) {
     jettison: stock["services/ship/jettisonRuntime.js"].jettisonItemsForSession,
     move: (s, target, source, ids, quantity) => { const b = new Broker(); b._getBoundContext = () => ({ id: target }); b.Handle_Add([ids[0], source], s, { flag: 0, qty: quantity }); }
   } });
-  return { rows, calls, states, ships, capacities, fleet, add, amount, used, run,
+  return { miner, rows, calls, states, ships, capacities, fleet, add, amount, used, run,
     access: value => { guestAccess = value; },
     dump: () => run(() => (fallback || ore).jettison(miner, states.get(2), scene, ships.get(2), { flagID: 134 }, 0, { manual: true })),
     auto: full => run(() => { states.get(2).oreMode = "jettison"; return (fallback || ore).tick(miner, states.get(2), scene, ships.get(2), { flagID: 134, full }, 0); }),

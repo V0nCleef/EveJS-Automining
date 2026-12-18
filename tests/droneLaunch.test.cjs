@@ -81,3 +81,51 @@ test("controller launches on Start at a belt and again after a later warp, witho
   f.ship.pendingWarp = false; c.tick(f.scene, 4000); assert.equal(f.messages.length, 2);
   c.command(f.session, { action: "off" }); assert.throws(() => c.droneClaim(f.session, f.messages[1].id), /no longer/);
 });
+
+test("queued fleet warp, alignment, warp and landing reject deferred launches without blocking normal movement",()=>{
+  for(const kind of ["arrival","ratFighters","ratMiners","pve"]) {
+    for(const phase of ["queue","formation","joining","align","warp","landing"]) {
+      const f=fixture(),{s,session,scene,ship,drones}=f;
+      const key=s.droneGroupKey;
+      Object.assign(s,{job:kind==="pve"?"pve":"mining",ratDefenseEnabled:true,pveDronesEnabled:true,
+        ratMiningGroupKey:key,ratFighterGroupKey:key,pveDroneGroupKey:key});
+      scene.hasQueuedMovementChange=()=>true;
+      ship.mode="GOTO";
+      const request=()=>drones.requestGroup(session,s,scene,ship,key,kind);
+      assert.equal(request(),true);
+      const old=f.messages[0].id;
+      scene.hasQueuedWarpOrder=entity=>phase==="queue"&&entity===ship;
+      scene.isEntityJoiningSessionFleetWarp=(pilot,entity)=>phase==="joining"&&pilot===session&&entity===ship;
+      ship.fleetWarpFormationQueuedWarp=phase==="formation";
+      if(phase==="align")ship.pendingWarp={};
+      if(phase==="warp")ship.mode="WARP";
+      if(phase==="landing")session._space={pilotWarpVisibilityHandoff:{landingPending:true,shipID:ship.itemID}};
+      assert.throws(()=>drones.claim(session,s,old),/no longer/);
+      assert.equal(request(),false);
+      drones.inspect(session,s,scene,ship);
+      assert.equal(f.messages.length,1);
+      scene.hasQueuedWarpOrder=()=>false;
+      scene.isEntityJoiningSessionFleetWarp=()=>false;
+      ship.fleetWarpFormationQueuedWarp=false;ship.pendingWarp=null;ship.mode="STOP";
+      session._space={pilotWarpVisibilityHandoff:{landingPending:true,shipID:999}};
+      drones.inspect(session,s,scene,ship);
+      assert.throws(()=>drones.claim(session,s,old),/no longer/);
+      assert.equal(request(),true);
+      assert.notEqual(f.messages[1].id,old);
+      assert.equal(f.claim().groupKey,key);
+    }
+  }
+});
+
+test("cancelled queued fighter dispatch releases its one-shot request and rejects old results",()=>{
+  const f=fixture(),{s,session,scene,ship,drones}=f;
+  s.ratDefenseEnabled=true;s.ratFighterGroupKey=s.droneGroupKey;
+  assert(drones.requestGroup(session,s,scene,ship,s.droneGroupKey,"ratFighters"));
+  s.ratFighterRequested=true;s.nextRatLaunch=999999;
+  scene.hasQueuedWarpOrder=()=>true;
+  drones.inspect(session,s,scene,ship);
+  scene.hasQueuedWarpOrder=()=>false;
+  assert.equal(drones.result(s,f.messages[0].id,"late"),null);
+  assert.equal(s.ratFighterRequested,false);assert.equal(s.nextRatLaunch,0);
+  assert.throws(()=>f.claim(),/no longer/);
+});

@@ -15,7 +15,7 @@ try:
         _am_previous.dispose()
 
     class _AutoMiningLogin(object):
-        __notifyevents__ = ['OnSessionChanged', 'OnAutoMiningSurvey', 'OnAutoMiningOpen', 'OnAutoMiningFeedback', 'OnAutoMiningHaul', 'OnAutoMiningTransport', 'OnAutoMiningPVE', 'OnAutoMiningActivity', 'OnAutoMiningLaunchDrones', 'OnAutoMiningRatGroups', 'OnAutoMiningFleetReady']
+        __notifyevents__ = ['OnSessionChanged', 'OnAutoMiningSurvey', 'OnAutoMiningOpen', 'OnAutoMiningFeedback', 'OnAutoMiningHaul', 'OnAutoMiningTransport', 'OnAutoMiningPVE', 'OnAutoMiningActivity', 'OnAutoMiningLaunchDrones', 'OnAutoMiningRatGroups', 'OnAutoMiningFleetReady', 'OnAutoMiningLyra']
 
         def __init__(self):
             self.active = True
@@ -34,6 +34,9 @@ try:
             return self.current() and self.ready and self.session is not None and self.character == getattr(self.session, 'charid', None)
 
         def close_window(self):
+            close = (self.namespace or {}).get('_am_lyra_close')
+            if close:
+                close()
             for name in ('_am_window_class', '_am_fleet_command_class'):
                 window_class = (self.namespace or {}).get(name)
                 if window_class is not None:
@@ -152,7 +155,7 @@ try:
                         self.dispose()
                         return
                     self.ready = True
-                    for name in ('_am_drones_ready', '_am_haul_ready', '_am_transport_ready', '_am_fleet_management_ready', '_am_pve_ready'):
+                    for name in ('_am_drones_ready', '_am_haul_ready', '_am_transport_ready', '_am_fleet_management_ready', '_am_pve_ready', '_am_lyra_ready', '_am_language_ready'):
                         if not self.usable() or generation != self.generation:
                             return
                         ready = self.namespace.get(name)
@@ -193,6 +196,10 @@ try:
         def OnAutoMiningPVE(self, message):
             if self.usable():
                 self.namespace['_am_pve'](self, message)
+
+        def OnAutoMiningLyra(self, message):
+            if self.usable():
+                self.namespace['_am_lyra_receive'](self, message)
 
         def OnAutoMiningActivity(self, message):
             if self.usable():

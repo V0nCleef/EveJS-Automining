@@ -1,6 +1,17 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {createTransport}=require("../lib/transport");
+test('Lyra hauler receipt requires a matching station deposit',()=>{
+  const f=fixture(),seen=require('./support/lyra.cjs')(f.hauler.session);
+  f.arrive();f.action("authorizeTransfer");f.inventory.set(900,[]);
+  f.inventory.set(200,[{itemID:70,typeID:10,quantity:40}]);f.action("loaded",{itemID:7});f.advance(60000);
+  f.transport.tick(f.hauler.session,f.hauler.s,f.scene,f.hauler.ship);
+  f.hauler.session.stationid=600;f.hauler.session.scene=null;f.action("poll");f.action("authorizeUnload");
+  assert.throws(()=>f.action("unloaded"),/remains/);f.inventory.set(200,[]);
+  assert.throws(()=>f.action("unloaded"),/selected storage/);seen();
+  f.dest.stored[10]=40;f.action("unloaded");seen("delivered");
+});
+
 function fixture() {
   let time=100000,saveError="",coreReady=true,jets=0;
   const members=new Map(),fleet={fleetID:10,members},states=new Map(),inventory=new Map(),canRecords=new Map(),events=[],receipts=[];

@@ -24,6 +24,7 @@ class Widget:
     def Flush(self):self.entries=[]
     def Close(self):self.destroyed=True
     def SetOrder(self,index):self.order=index
+    def SetParent(self,parent,idx=0):self.parent=parent;self.order=idx
     def SetFocus(self):self.focused=True
     def LoadIconByTypeID(self,typeID,**kwargs):self.typeID=typeID
 
@@ -110,9 +111,9 @@ class Remote:
         rows=[dict(stationID=600,name=station_names['EN'],systemID=30,systemName='Penirgman',regionID=1,regionName='Domain') for item in ids if item==600]
         rows += [dict(stationID=9001,kind='structure',name='Home Upwell',systemID=30,systemName='Penirgman',regionID=1,regionName='Domain') for item in ids if item==9001]
         return json.dumps(dict(success=True,stations=rows))
-    def AutoMiningStorages(self,stationID):
+    def AutoMiningStorages(self,stationID,key=None):
         calls.append(('storages',stationID))
-        return json.dumps(dict(success=True,storages=[dict(key='personal',label='Personal item hangar'),dict(key='corp:777:116',label='Corporation - Ore')]))
+        return json.dumps(dict(success=True,storages=[dict(key='personal',label='Personal item hangar'),dict(key='corp:777:116',label='Corporation - Ore')],fuel=dict(stationID=stationID,key=key,quantity=0,access='allowed')))
 queued=[];session=ns(charid=42)
 session.languageID='EN'
 station_row=ns(stationID=600,stationName=station_names['EN'],solarSystemID=30,ownerID=9)
@@ -138,13 +139,13 @@ scope['_AM_TRANSLATIONS']={lang:dict(zip(locales['keys'],rows)) for lang,rows in
 scope['_AM_PATTERN_TRANSLATIONS']={lang:list(zip([p['regex'] for p in patterns['patterns']],rows)) for lang,rows in patterns['translations'].items()}
 exec((root / 'client/hud.py').read_text(encoding='utf8'),scope)
 cls=scope['_am_build_window_class']();w=cls();w.ApplyAttributes({});w.Refresh(True)
-assert not w._jobChosen and w._page=='jobs' and w.JobPages()=={7,9}
-assert [i for i,(row,_) in enumerate(w.tabs.buttons) if row.state=='UI_NORMAL']==[7,9]
+assert not w._jobChosen and w._page=='jobs' and w.JobPages()=={7,9,13}
+assert [i for i,(row,_) in enumerate(w.tabs.buttons) if row.state=='UI_NORMAL']==[7,9,13]
 assert [i for i,(_,panel,_,_) in enumerate(w.tabs.tabs) if panel.state=='UI_NORMAL']==[9]
 assert w.jobSummary.state=='UI_HIDDEN' and w.settingSearch.hintText=='Find a setting...'
 w.tabs.SelectByIdx(7);assert w._page=='statistics'
 w.tabs.SelectByIdx(0);assert w._page=='statistics'
-w.Refresh(True);assert not w._jobChosen and w._page=='statistics' and w.JobPages()=={7,9}
+w.Refresh(True);assert not w._jobChosen and w._page=='statistics' and w.JobPages()=={7,9,13}
 w.SelectJobDraft('mining')
 assert not w._toggles['survey'].GetValue() and w.timerEdit.GetValue()==60
 assert [value for label,value in w.orderEdit.options]==['nearest','furthest','largest','smallest']
@@ -160,16 +161,16 @@ assert 'smallest to largest' in w.priorityHint.text
 w.Refresh(True);assert w.orderEdit.GetValue()=='largest'
 assert len(w.availableScroll.entries)==7 and not w.selectedScroll.entries
 assert all(entry.fontsize == 15 and entry.vspace == 10 for entry in w.availableScroll.entries)
-assert [tab[0] for tab in w.tabs.tabs] == ['Mining', 'Mining drones', 'Mining Filter', 'Drones', 'Defense', 'Boosters', 'Ore handling', 'Statistics', 'Hauling', 'Jobs', 'PVE', 'Fleet', 'Fleet Command']
+assert [tab[0] for tab in w.tabs.tabs] == ['Mining', 'Mining drones', 'Mining Filter', 'Drones', 'Defense', 'Boosters', 'Unloading', 'Statistics', 'Hauling', 'Jobs', 'PVE', 'Fleet', 'Fleet Command', 'Lyra']
 assert w.availableScroll.parent.parent.parent.parent is w.tabs.tabs[2][1]
 # The native ScrollContainer redirects directly parented controls into its
 # auto-sized content. Parenting to mainCont bypasses that redirection and
 # leaves the whole tab clipped/blank in the actual client.
 assert w._toggles['lock'].parent.parent.parent is w.tabs.tabs[0][1]
 assert w._toggles['mineDrones'].parent is w.tabs.tabs[1][1]
-assert w.oreModeEdit.parent is w.tabs.tabs[6][1]
-assert w._toggles['defenseEnabled'].parent is w.tabs.tabs[4][1]
-assert len(w.tabs.buttons) == 13
+assert w.oreModeEdit.parent.parent.parent.parent is w.tabs.tabs[6][1]
+assert w._toggles['defenseEnabled'].parent.parent.parent.parent is w.tabs.tabs[4][1]
+assert len(w.tabs.buttons) == 14
 assert w.statusLabel.fontsize == 16
 assert w.notice.fontsize == 15
 assert w._toggles['mineDrones'].GetValue() is False
@@ -235,11 +236,11 @@ assert w.stationEdit.GetValue()=='Amarr' and w._dirty
 count=len(calls);session.charid=43;w.Save();assert w.destroyed and len(calls)==count
 print('PASS: HUD construction, dual searchable lists, add/remove/clear, no duplicates, draft preservation, apply/start/stop, seconds field, stale-save rejection, unchanged-list redraw avoidance, direct feedback, and character-change closure. Native rendering remains untested.')
 
-assert w._toggles['recallDrones'].parent is w.tabs.tabs[3][1]
-assert w._toggles['launchDrones'].parent is w._droneArrivalPanel and w._droneArrivalPanel.parent is w.tabs.tabs[3][1]
-assert w._toggles['ratDefenseEnabled'].parent is w._droneRatPanel and w._droneRatPanel.parent is w.tabs.tabs[3][1]
-assert w._toggles['autoBoost'].parent is w.tabs.tabs[5][1]
-assert w._toggles['inviteFleet'].parent is w.tabs.tabs[5][1]
+assert w._toggles['recallDrones'].parent.parent.parent.parent is w.tabs.tabs[3][1]
+assert w._toggles['launchDrones'].parent is w._droneArrivalPanel and w._droneArrivalPanel.parent.parent.parent.parent is w.tabs.tabs[3][1]
+assert w._toggles['ratDefenseEnabled'].parent is w._droneRatPanel and w._droneRatPanel.parent.parent.parent.parent is w.tabs.tabs[3][1]
+assert w._toggles['autoBoost'].parent.parent is w.tabs.tabs[5][1]
+assert w._toggles['inviteFleet'].parent.parent is w.tabs.tabs[5][1]
 session.charid=42;w.destroyed=False;w.oreModeEdit.SelectItemByValue('leave')
 group_key=json.dumps(['Miners','123'],separators=(',',':'))
 scope['_am_drone_bay']=lambda:dict(shipID=100,itemIDs=[11,12])
@@ -271,7 +272,7 @@ print('PASS: Boosters tab and separate rat-response drone groups save through th
 
 session.languageID='ZH'
 chinese=cls();chinese.ApplyAttributes({})
-assert [tab[0] for tab in chinese.tabs.tabs] == ['采矿','采矿无人机','采矿筛选','无人机','防御','增效','矿石处理','统计',scope['_am_tr']('Hauling'),scope['_am_tr']('Jobs'),scope['_am_tr']('PVE'),scope['_am_tr']('Fleet'),scope['_am_tr']('Fleet Command')]
+assert [tab[0] for tab in chinese.tabs.tabs] == ['采矿','采矿无人机','采矿筛选','无人机','防御','增效','卸货中','统计',scope['_am_tr']('Hauling'),scope['_am_tr']('Jobs'),scope['_am_tr']('PVE'),scope['_am_tr']('Fleet'),scope['_am_tr']('Fleet Command'),'Lyra']
 assert chinese.notice.text.startswith('应用将保存')
 assert chinese._toggles['launchDrones'].text == '抵达后发射无人机'
 assert scope['_am_status']('Paused for warp; resumes at a mining location.') == '跃迁期间暂停；抵达采矿地点后继续。'
@@ -315,6 +316,36 @@ session.languageID='EN'
 print('PASS: localized station lookup across eight non-English client languages, English fallback and stable station IDs.')
 
 quick=cls();quick.ApplyAttributes({});quick.Refresh(True)
+hold_error = 'Jettison requires a dedicated ore or mining hold.'
+Remote.AutoMiningJettison = lambda self: json.dumps(dict(success=False, message=hold_error))
+for lang in ['de','fr','es','it','ru','zh','ja','ko','en']:
+    session.languageID = lang.upper()
+    quick.notice.text = 'Previous success'
+    quick.JettisonWork()
+    expected = hold_error if lang == 'en' else scope['_AM_TRANSLATIONS'][lang][hold_error]
+    assert quick.notice.text == quick.notice.hint == expected and not quick._busy, (lang, quick.notice.text)
+    assert not quick._dirty and quick._orbitSaved.text == '!' and quick._orbitSaved.color == (1,.78,.42,1), (lang, quick._orbitSaved.text)
+    quick.Refresh(False)
+    assert quick._orbitSaved.text == '!' and quick.notice.text == expected
+    quick.SetNotice(scope['_am_tr']('Settings saved.'))
+    assert quick._orbitSaved.text == '\u2713' and quick._orbitSaved.color == (.41,.89,.73,1)
+    quick.Changed()
+    before = quick._editSerial
+    quick.JettisonWork()
+    assert quick.notice.text == expected and quick._orbitSaved.text == '\u25c6'
+    assert quick._dirty and quick._editSerial == before
+    quick.SetNotice(scope['_am_tr']('Unsaved changes. Click Apply, or Reload to discard.'))
+    assert quick._dirty and quick._orbitSaved.text == '\u25c6'
+    quick.Refresh(True)
+    assert not quick._dirty and quick._orbitSaved.text == '\u2713'
+quick.JettisonWork()
+assert quick._orbitSaved.text == '!'
+Remote.AutoMiningJettison = lambda self: json.dumps(dict(state, oreHandling=dict(status='No ore to jettison.')))
+quick.JettisonWork()
+assert quick._orbitSaved.text == '\u2713' and quick.notice.text == quick.notice.hint == 'No ore to jettison.'
+del Remote.AutoMiningJettison
+print('PASS: jettison warning survives polling, clears on normal notice or retry, and preserves draft indicators in nine languages.')
+print('PASS: manual jettison replaces stale notice and restores HUD controls in all nine languages.')
 session.stationid=600
 quick.UseCurrentStationWork()
 assert quick._stationID==600 and quick.stationEdit.GetValue()==station_names['EN']
@@ -369,6 +400,51 @@ assert fuel_node.context=='fuel'
 quick.SelectStation(ns(sr=ns(node=fuel_node)))
 quick.RefreshStoragesWork('fuel')
 quick.fuelStorageEdit.SelectItemByValue('personal')
+quick.RefreshStoragesWork('fuel')
+assert quick.fuelStock.text=='Heavy Water: empty  |  Withdrawal allowed',quick.fuelStock.text
+storage_rpc=Remote.AutoMiningStorages
+def inventory_read(self,stationID,key):
+    assert stationID==600 and key=='corp:777:116'
+    data=json.loads(storage_rpc(self,stationID,key))
+    data['fuel'].update(access='denied',quantity=12500)
+    return json.dumps(data)
+try:
+    quick.fuelStorageEdit.SelectItemByValue('corp:777:116');quick.FuelStorageChanged()
+    prompt=quick.fuelStock.text
+    assert prompt.startswith('Refresh to check')
+    Remote.AutoMiningStorages=inventory_read
+    revision=quick._editSerial
+    quick.RefreshStoragesWork('fuel')
+    assert quick.fuelStock.text=='Heavy Water: 12,500 units  |  No withdrawal permission',quick.fuelStock.text
+    assert revision==quick._editSerial
+    quick.ShowFuelStock(dict(stationID=600,key='z',quantity=None,access='unknown'),600,'z')
+    assert quick.fuelStock.text=='Heavy Water stock unknown  |  Withdrawal access unknown'
+    def stale_read(self,stationID,key):
+        response=inventory_read(self,stationID,key)
+        quick.fuelStorageEdit.SelectItemByValue('personal');quick.FuelStorageChanged()
+        return response
+    Remote.AutoMiningStorages=stale_read
+    quick.RefreshStoragesWork('fuel')
+    assert quick.fuelStorageEdit.GetValue()=='personal' and quick.fuelStock.text==prompt
+    def failed_read(*args):raise RuntimeError('read failed')
+    Remote.AutoMiningStorages=failed_read
+    quick.RefreshStoragesWork('fuel')
+    assert quick.fuelStock.text=='Storage refresh failed. Try again.' and not quick._busy
+finally:
+    Remote.AutoMiningStorages=storage_rpc
+quick.RefreshStoragesWork('fuel')
+assert quick.fuelStock.text.startswith('Heavy Water: empty')
+quick.fuelStationEdit.SetValue('Changed');quick.FuelStationChanged()
+assert not quick.fuelStock.text and not quick._fuelStationID
+quick.SelectStation(ns(sr=ns(node=fuel_node)));quick.RefreshStoragesWork('fuel')
+quick.fuelStorageEdit.SelectItemByValue('personal')
+for cycle,resources in [(True,False),(False,True),(False,False)]:
+    quick.compressorToggle.SetChecked(cycle)
+    quick.boosterCompressToggle.SetChecked(resources);quick.BoosterCompressionChanged()
+    draft=quick.ReadSettings()
+    assert draft['compressorEnabled']==cycle and draft['compress']==resources
+    assert quick.boosterCompressionStatus.autoFitToText and quick.fuelStock.autoFitToText
+print('PASS: independent compressor choices, fuel refresh empty, denied, unknown, selection race, failure, retry and station changes.')
 quick.fuelToggle.SetChecked(True)
 quick.oreModeEdit.SelectItemByValue('jettison')
 quick.Changed();quick.Save()
@@ -418,10 +494,14 @@ quick._page='mining';before=len(calls);quick.StatisticsWork();assert len(calls)=
 quick._page='statistics';quick.StatisticsWork()
 assert quick.statsCards[0].text=='15.0'
 loads=quick.statsList.loads;quick.StatisticsWork();assert quick.statsList.loads==loads
+quick._statsSections[1]._amRevealSection()
+assert quick._statsSections[0].state=='UI_HIDDEN' and quick._statsPaging.state=='UI_HIDDEN'
 quick.SessionsWork();assert quick._statsSessions and len(quick.statsList.entries)==1
+assert quick._statsSections[0].state=='UI_NORMAL' and quick._statsPaging.state=='UI_NORMAL'
 quick.SessionDetail(ns(sr=ns(node=quick.statsList.entries[0])))
 assert 'Docks: 1' in quick.statsDetail.text
 quick.ResetStatisticsWork();assert not quick._statsSessions and quick.statsCards[0].text=='0.0'
+assert quick._statsPaging.state=='UI_HIDDEN'
 quick.ShowResponse(dict(state,canStopFleet=True));assert quick.stopFleetButton.state=='UI_NORMAL'
 sys.modules['player_messaging.client.ui_message'].prompt_player_fsd_dialog=lambda *args:'ID_YES'
 quick.StopFleet();queued[-1][0](*queued[-1][1]);assert ('stopFleet',) in calls
@@ -442,7 +522,7 @@ for index,(row,marker) in enumerate(quick.tabs.buttons):
     assert quick.tabs.backgrounds[index].bgParent is row
     row.OnClick(row)
     assert quick._page==quick.tabs.tabs[index][3]
-    assert [panel.state for _,panel,_,_ in quick.tabs.tabs]==['UI_NORMAL' if i==index else 'UI_HIDDEN' for i in range(13)]
+    assert [panel.state for _,panel,_,_ in quick.tabs.tabs]==['UI_NORMAL' if i==index else 'UI_HIDDEN' for i in range(14)]
     assert marker.color[-1]>0 and quick.tabs.labels[index].color[-1]==1.0
     assert quick.tabs.backgrounds[index].color[-1]==0.3
 active=quick.tabs.index
@@ -452,7 +532,7 @@ for invalid in (object(),None,-1,12,True,'1'):
     assert sum(panel.state=='UI_NORMAL' for _,panel,_,_ in quick.tabs.tabs)==1
 for background in [widget for widget in widgets if hasattr(widget,'bgParent')]:
     assert getattr(background,'state',None)=='UI_DISABLED'
-print('PASS: native-style callback arguments keep exactly one page visible, invalid selection preserves page, horizontal navigation and background-only section/card fills; actual native rendering remains untested.')
+print('PASS: native-style callback arguments keep exactly one page visible, invalid selection preserves page, job navigation and background-only section/card fills; actual native rendering remains untested.')
 
 
 # Transport drafts share a role, not destinations or storage.
@@ -508,8 +588,10 @@ for job,page in [('mining','mining'),('hauling','transport'),('boosting','booste
 quick.SelectJobDraft('pve');quick.settingSearch.SetValue('fuel source');quick.FindSetting();assert not quick.settingResults.entries
 quick.settingSearch.SetValue('orbit');quick.FindSetting();assert any(node.setting is quick.pveOrbit for node in quick.settingResults.entries)
 quick.OpenDestination();assert quick._page=='defense'
-assert quick.stationEdit.parent.parent is quick.tabs.tabs[4][1]
-assert quick.storageEdit.parent is quick.tabs.tabs[4][1]
+assert quick.stationEdit.parent.parent is quick._destinationEditor
+assert quick.storageEdit.parent.parent.height == 48
+assert quick.storageEdit.parent.parent.parent is quick._destinationEditor
+assert quick._destinationEditor.parent is quick._defenseColumn
 assert quick.ratMiningGroupEdit.state=='UI_DISABLED'
 # Running change is explicitly confirmed, stopped atomically and not auto-started.
 original_settings_rpc=Remote.AutoMiningSetSettings
@@ -680,10 +762,10 @@ for job in ('mining','hauling','boosting','pve'):
     inactive=cls();inactive.ApplyAttributes({})
     inactive.ShowResponse(dict(snapshot,enabled=False,revision='inactive-'+job),True)
     assert not inactive._enabled and not inactive._jobChosen and inactive._job==job
-    assert inactive.JobPages()=={7,9} and inactive._page=='jobs'
+    assert inactive.JobPages()=={7,9,13} and inactive._page=='jobs'
     inactive.tabs.SelectByIdx(7)
     inactive.ShowResponse(dict(snapshot,enabled=False,revision='inactive-refresh-'+job),True)
-    assert inactive._page=='statistics' and inactive.JobPages()=={7,9}
+    assert inactive._page=='statistics' and inactive.JobPages()=={7,9,13}
 def failed_fade(widget, **kwargs):
     widget.opacity=0.0
     raise RuntimeError('Animation unavailable')
@@ -698,7 +780,7 @@ old_job,old_role=opening._job,opening._shipRole
 opening.Save=lambda:False
 opening.SwitchJobWork('pve')
 assert not opening._jobChosen and opening._job==old_job and opening._shipRole==old_role
-assert opening._page=='statistics' and opening.JobPages()=={7,9}
+assert opening._page=='statistics' and opening.JobPages()=={7,9,13}
 print('PASS: running jobs open their own pages without mutations; inactive jobs open Jobs/Statistics only; refresh preserves the selected page, drafts and shared pages persist, and native fade failures remain fully visible.')
 
 # Pickup readiness always follows saved server settings, even with conflicting drafts.
@@ -789,17 +871,26 @@ state.update(enabled=False,settings=dict(state['settings'],job='boosting',shipRo
     defenseEnabled=False,fuelEnabled=False,ratDefenseEnabled=False,mineDrones=False,launchDrones=False,
     autoBoost=False,ratMiningGroupKey='',ratFighterGroupKey=fighter_key))
 booster.ShowResponse(dict(state,catalog=catalog),True)
-assert booster.JobPages()=={7,9} and not booster._jobChosen
+assert booster.JobPages()=={7,9,13} and not booster._jobChosen
 assert booster.ratMiningGroupEdit.state=='UI_NORMAL'
 before=len(calls)
 booster.jobCards['boosting'].OnClick(booster.jobCards['boosting'])
-assert booster.JobPages()=={1,2,3,4,5,7,9,11} and len(calls)==before
+assert booster.JobPages()=={1,2,3,4,5,6,7,9,11,13} and len(calls)==before
 for page in (1,2,3):
     booster.tabs.buttons[page][0].OnClick(booster.tabs.buttons[page][0])
     assert booster.tabs.index==page and booster.tabs.tabs[page][1].state=='UI_NORMAL'
     assert sum(panel.state=='UI_NORMAL' for _,panel,_,_ in booster.tabs.tabs)==1
 booster.tabs.SelectByIdx(0);assert booster.tabs.index==3
-booster.tabs.SelectByIdx(6);assert booster.tabs.index==3
+booster.tabs.SelectByIdx(6);assert booster.tabs.index==6
+assert booster._destinationEditor.parent is booster._returnColumn
+assert booster.boostUnloadToggle.state=='UI_NORMAL' and booster.oreModeEdit.state=='UI_HIDDEN'
+assert booster._miningActions.state=='UI_HIDDEN' and booster.oreThresholdRow.state=='UI_NORMAL'
+booster.settingSearch.SetValue('destination station');booster.FindSetting()
+assert any(node.setting is booster.stationEdit and node.page==6 for node in booster.settingResults.entries)
+booster.settingSearch.SetValue('unload into');booster.FindSetting()
+assert any(node.setting is booster.storageEdit and node.page==6 for node in booster.settingResults.entries)
+booster.tabs.SelectByIdx(4);booster.OpenDestination();assert booster.tabs.index==6
+booster.settingSearch.SetValue('abandon jetcan');booster.FindSetting();assert not booster.settingResults.entries
 booster.settingSearch.SetValue('mining filter');booster.FindSetting()
 assert any(node.setting is booster.availableSearch for node in booster.settingResults.entries)
 booster.settingSearch.SetValue('survey seconds');booster.FindSetting();assert not booster.settingResults.entries
@@ -821,10 +912,10 @@ assert state['settings']['mineDrones'] and state['settings']['ores']==['veldspar
 assert state['settings']['mineDroneOrder']=='largest' and state['settings']['mineDroneMode']=='focus'
 assert not state['settings']['autoBoost'] and not state['enabled']
 booster.ShowResponse(dict(state),True)
-assert booster._jobChosen and booster.JobPages()=={1,2,3,4,5,7,9,11}
+assert booster._jobChosen and booster.JobPages()=={1,2,3,4,5,6,7,9,11,13}
 assert booster._toggles['mineDrones'].GetValue() and booster.ratMiningGroupEdit.state=='UI_NORMAL'
 booster.SelectJobDraft('hauling')
-assert booster.JobPages()=={3,4,7,8,9,11} and booster._page=='transport'
+assert booster.JobPages()=={3,4,7,8,9,11,13} and booster._page=='transport'
 assert booster._toggles['mineDrones'].GetValue() and booster._selected==['veldspar']
 booster.SelectJobDraft('boosting');booster._toggles['mineDrones'].SetChecked(False);booster.Changed()
 assert booster.ratMiningGroupEdit.state=='UI_NORMAL' and booster.ratMiningGroupEdit.GetValue()==group_key
@@ -876,7 +967,7 @@ deployment=cls();deployment.ApplyAttributes({})
 state['settings']=dict(state['settings'],job='pve',pveMode='escort',pveFleetID=7,pveAnchorID=43,
     pveHomeStationID=0,pveMaxJumps=2,reinforcementAutoCall=False,reinforcementResponderLimit=1)
 deployment.ShowResponse(dict(state),True)
-assert deployment.JobPages()=={7,9} and not deployment._jobChosen
+assert deployment.JobPages()=={7,9,13} and not deployment._jobChosen
 assert deployment.pveMaxJumps.GetValue()==2 and deployment.pveMaxJumps.minValue==0 and deployment.pveMaxJumps.maxValue==50
 assert not deployment.reinforcementAutoCall.GetValue() and deployment.reinforcementResponderLimit.GetValue()==1
 deployment.jobCards['pve'].OnClick(deployment.jobCards['pve'])
@@ -1114,7 +1205,7 @@ sys.modules['carbonui.uianimations'].animations=ns(FadeTo=failed_fade,MorphScala
 agency.tabs.SelectByIdx(2)
 assert agency.tabs.tabs[2][1].opacity==1 and agency.tabs.tabs[2][1].top==0
 del sys.modules['carbonui.uianimations']
-print('PASS: horizontal navigation wraps within its width; rapid in-flight page changes keep exactly one visible page and preserve drafts; card hover makes no RPC; broken motion restores visible final positions.')
+print('PASS: job navigation fits its rail; rapid in-flight page changes keep exactly one visible page and preserve drafts; card hover makes no RPC; broken motion restores visible final positions.')
 
 # Actual type IDs/localized names are presentation; canonical saved keys remain stable.
 session.languageID='DE'
@@ -1367,3 +1458,127 @@ polling.Request=lambda method,*args:pollbase  # Older servers ignore the extra a
 polling.Refresh()
 assert len(renders)==5 and polling._lastResponse==pollbase
 print('PASS: 20 unchanged partial polls create no widgets or hidden panel renders; navigation requests fresh details, cached metadata survives, remote revisions preserve drafts, Reload forces a complete read and older servers still work.')
+
+# Selecting a search result must reveal its nested partition without applying.
+chapter=cls();chapter.ApplyAttributes({});chapter.Refresh(True);chapter.SelectJobDraft('boosting')
+before=chapter.ReadSettings();pending=chapter._editSerial
+for widget,n in [(chapter.coreToggle,1),(chapter.receiveFleetOre,2),(chapter.fuelToggle,3),(chapter._toggles['autoBoost'],0)]:
+    chapter.RevealSetting(widget)
+    assert [i for i,c in enumerate(chapter._boostSections) if c.state=='UI_NORMAL']==[n]
+assert chapter.ReadSettings()==before and chapter._editSerial==pending
+chapter.SelectJobDraft('pve')
+for widget,n in [(chapter.pveOrbit,1),(chapter.pveAmmoSearch,2),(chapter.pveMode,0)]:
+    chapter.RevealSetting(widget)
+    assert [i for i,c in enumerate(chapter._pveSections) if c.state=='UI_NORMAL']==[n]
+print('PASS: nested settings, preserved drafts and search reveal for equipment, ore, fuel, assignment, range and ammunition.')
+
+# Gate readiness, errors, no late pop-in, stable animation and the bounded timeout.
+gate=cls();gate.ApplyAttributes({});gate.Refresh(True)
+assert gate._orbitBody.opacity==0 and gate._orbitCover.state=='UI_NORMAL'
+oldblue=scope['_am_blue'];ticks=[]
+scope['_am_blue']=ns(pyos=ns(synchro=ns(SleepWallclock=lambda ms:ticks.append(ms))))
+scope['_am_art_busy']=True
+gate.OrbitReveal()
+assert 0<len(ticks)<=200 and gate._orbitFrozen and gate._orbitBody.opacity==1 and gate._orbitCover.state=='UI_HIDDEN'
+gate.OrbitArt({'sleep':'ignored'})
+assert not gate._orbitAssets
+ticks[:]=[]
+failure=cls();failure.ApplyAttributes({});failure._orbitProblem=True;failure.OrbitReveal()
+assert len(ticks)==1 and failure._orbitBody.state=='UI_NORMAL'
+scope['_am_art_busy']=False
+ready=cls();ready.ApplyAttributes({});ready.Refresh(True)
+ready.OrbitArt({'awake':'a','sleep':'s','zz':'z','wake':'w'})
+ready._orbitHasReply=True
+atlas=ns(isGood=False,isLoading=False)
+ready._orbitPilot.texture=ready._orbitZ.texture=ns(atlasTexture=atlas)
+for art,_,_ in ready._cardVisuals.values():
+    art.textureSecondary=ns(atlasTexture=atlas)
+assert not ready.OrbitReady()
+atlas.isGood=True;atlas.isLoading=True
+assert not ready.OrbitReady()
+atlas.isLoading=False
+assert ready.OrbitReady()
+ready.OrbitPose(True);serial=ready._orbitWake
+for repeat in range(40):ready.OrbitPose(True)
+assert ready._orbitWake==serial and ready._orbitPilot.texturePath=='s'
+ready.OrbitPose(False);stamp=ready._orbitWake
+assert ready._orbitPilot.texturePath=='w'
+ready.OrbitPose(True);ready.OrbitSettle(stamp)
+assert ready._orbitPilot.texturePath=='s'
+ready.OrbitPose(False);ready.OrbitSettle(ready._orbitWake)
+assert ready._orbitPilot.texturePath=='a'
+ready._lyraMotion=False
+ready.OrbitPose(True)
+ready._orbitZ.texture=None
+assert ready._orbitZ.state=='UI_HIDDEN' and ready.OrbitReady()
+ready._lyraShow=False
+ready.OrbitPose(True)
+ready._orbitPilot.texture=None
+assert ready._orbitPilot.state=='UI_HIDDEN' and ready.OrbitReady()
+ready._lyraMotion=ready._lyraShow=True
+ready.OrbitPose(True)
+assert not ready.OrbitReady()
+ready._orbitPilot.texture=ready._orbitZ.texture=ns(atlasTexture=atlas)
+assert ready.OrbitReady()
+ready.OrbitPose(False)
+ready.OrbitSettle(ready._orbitWake)
+scope['_am_blue']=oldblue
+print('PASS: first paint gate, deadline and failure fallback, no late artwork changes, sleep loop and stale wake cancellation.')
+
+# The QA client normally autosizes a native checkbox to its old 24px diode.
+# Replay that behavior, including programmatic resets and user clicks.
+old_init = Widget.__init__
+def native_init(self, **kw):
+    old_init(self, **kw)
+    self.children = []
+    self.isAutoSizeEnabled = True
+Widget.__init__ = native_init
+Widget.DisableAutoSize = lambda self: setattr(self, 'isAutoSizeEnabled', False)
+Widget.OnClick = lambda self: self.SetChecked(not self.GetValue())
+try:
+    _,make_switch,_,make_field = cls.OrbitWidgets
+    switch=make_switch(parent=w,align='TOTOP',text='Automatic survey',checked=False)
+    assert switch.height==switch.minHeight==44 and not switch.isAutoSizeEnabled
+    assert not switch._amActive and switch._amThumb.left==3
+    switch.OnClick()
+    assert switch.GetValue() and switch._amActive and switch._amThumb.left==25
+    count=len(widgets)
+    switch.SetChecked(False, report=False)
+    assert not switch._amActive and switch._amThumb.left==3 and count==len(widgets)
+    assert w.orderEdit.parent._amHelp.hint==w.priorityHint.text
+    assert make_field(w,'Survey seconds',small=True).width==110
+finally:
+    Widget.__init__=old_init
+    del Widget.DisableAutoSize,Widget.OnClick
+print('PASS: native-size setting switches, click and silent reset, field widths and contextual priority help.')
+
+def texture_widget(self, **kw):
+    old_init(self, **kw)
+    if 'textureSecondaryPath' in kw:
+        self.textureSecondary=ns(scale=(1.,1.))
+module('trinity',TR2_SFX_MODULATE=1)
+Widget.__init__=texture_widget
+try:
+    for empire in ('amarr','gallente','minmatar','caldari','opal'):
+        agency._orbitID=empire
+        agency._jobSkies={}
+        agency._orbitAssets={'space-mining':'qa-clouds'}
+        native_art.textureSecondary.scale=(1.,1.)
+        agency.LightJob('mining')
+        agency.LightJob('mining')
+        if empire=='opal':
+            assert agency._jobSkies=={}
+            continue
+        sky=agency._jobSkies['mining']
+        assert sky.textureSecondaryPath=='qa-clouds' and sky.bgParent is agency.jobCards['mining']
+        if empire=='gallente':
+            r,g,b,alpha=sky.color
+            assert r<g<=b<.50 and abs(g-b)<.03 and alpha>.9
+        agency.CardHover('mining',True)
+        assert sky.textureSecondary.scale==native_art.textureSecondary.scale
+        agency.CardHover('mining',False)
+        assert sky.textureSecondary.scale==native_art.textureSecondary.scale
+finally:
+    Widget.__init__=old_init
+    del sys.modules['trinity']
+print('PASS: four sky layers follow job zoom, Gallente is dark teal and neutral Opal keeps original art.')

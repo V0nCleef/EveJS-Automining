@@ -169,7 +169,8 @@ def _am_launch_drones_work(message):
             return [itemID for itemID in members() if itemID in drones and
                     getattr(drones[itemID], 'ownerID', None) == session.charid and
                     getattr(drones[itemID], 'controllerID', None) == session.shipid]
-        expected = len(visible()) + sum(max(1, int(getattr(item, 'stacksize', 1) or 1)) for item in bay)
+        earlier = set(visible())
+        expected = len(earlier) + sum(max(1, int(getattr(item, 'stacksize', 1) or 1)) for item in bay)
         # No combat/mining orders: Alternate Mining Drones can take over normally.
         LaunchDrones(ids)
         # The server may launch before Michelle records the drone-state batch.
@@ -198,6 +199,8 @@ def _am_launch_drones_work(message):
     if valid():
         try:
             remote.AutoMiningDroneResult(request['id'], result[:500], launched)
+            if valid() and launched and set(launched).difference(earlier) and globals().get('_am_lyra_event'):
+                _am_lyra_event('drone', request['id'], 'swap' if request.get('kind') in ('ratMiners', 'ratFighters') else 'launch')
         except Exception:
             pass
 

@@ -7,7 +7,61 @@ const { surveySeconds } = require("./lib/settings");
 const { migrateState } = require("./lib/statePaths");
 const { supportsMiningSource } = require("./lib/miningCompatibility");
 const ACTIONS = new Set(["install", "recover", "verify", "prepare_profile", "prepare_disable", "prepare_remove"]);
+
+// The host prepares each client, even for a Docker server. Only inspect the
+// Orbit preference alongside this launcher profile. Never use a server-wide
+// setting or send launcher paths or other preferences to the game.
+function launcherFaction(profile) {
+  const root = profile?.root;
+  if (typeof root !== "string" || !path.isAbsolute(root)) return "";
+  try {
+    const profiles = path.dirname(root);
+    if (path.basename(profiles) !== "Profiles") return "";
+    let config = path.dirname(profiles);
+    if (path.basename(path.dirname(config)) === "Installations" &&
+        /^[a-z0-9][a-z0-9_-]{0,63}$/.test(path.basename(config))) {
+      config = path.dirname(path.dirname(config));
+    }
+    const win = process.platform === "win32";
+    const xdg = process.env.XDG_CONFIG_HOME;
+    const base = win ? process.env.APPDATA :
+      xdg && path.isAbsolute(xdg) ? xdg : path.join(require("node:os").homedir(), ".config");
+    if (!base || !path.isAbsolute(base)) return "";
+    const expected = path.join(base, win ? "EveJS-Launcher" : "evejs-launcher");
+    if (path.relative(expected, config) || path.relative(config, fs.realpathSync.native(config))) return "";
+    const file = path.join(config, "orbit.ini");
+    const before = fs.lstatSync(file);
+    const limit = 65536;
+    if (!before.isFile() || before.size > limit || before.nlink !== 1) return "";
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    let text;
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile() || stat.ino !== before.ino || stat.dev !== before.dev || stat.size > limit) return "";
+      const data = Buffer.alloc(stat.size + 1);
+      if (fs.readSync(fd, data, 0, data.length, 0) !== stat.size) return "";
+      text = data.toString("utf8", 0, stat.size).replace(/^\uFEFF/, "");
+    } finally { fs.closeSync(fd); }
+    let general = false, theme = "";
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("[")) general = line === "[General]";
+      if (!general || !/^empire\s*=/.test(line)) continue;
+      const value = line.slice(line.indexOf("=") + 1).trim().toLowerCase();
+      if (theme || !["amarr", "caldari", "gallente", "minmatar"].includes(value)) return "";
+      theme = value;
+    }
+    return theme;
+  } catch {
+    // A missing, locked or malformed display preference must never block login.
+    return "";
+  }
+}
 function deliveryReport(request, result, method) {
+  if (request.action === "prepare_profile" && result.success) {
+    const faction = launcherFaction(request.profile);
+    if (faction) result.environment.AUTOMINING_LYRA_FACTION = faction;
+  }
   const features = String(process.env.EVEJS_LAUNCHER_HELPER_FEATURES || "").split(",");
   if (features.includes("client-preparation-v1") && result.success && ["install", "recover"].includes(request.action)) {
     result.clientPreparation = { mode: "verify-install", legacyVersions: ["1.0.6"] };
@@ -98,4 +152,4 @@ if (require.main === module) {
   fs.writeFileSync(arg("--result"), JSON.stringify(result));
   if (!result.success) process.exitCode = 1;
 }
-module.exports = { execute, profileEnvironment };
+module.exports = { execute, profileEnvironment, launcherFaction };

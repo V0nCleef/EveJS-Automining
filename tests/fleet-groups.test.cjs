@@ -145,3 +145,138 @@ test("PVE with preserved boost preferences is not preferred over the actual Boos
   const f=fixture(t),a=f.pilot(1),b=f.pilot(2);a.s.job="pve";a.s.autoBoost=true;b.s.job="boosting";
   f.tick(a,0);f.tick(b,2000);f.tick(a,18000);assert.equal(f.fleets.get(f.membership.get(1)).members.get(2).job,1);
 });
+
+function travelCrew(t,reverse=false) {
+  const f=fixture(t),boss=f.pilot(2),miner=f.pilot(1);
+  boss.s.job="boosting";miner.s.job="mining";
+  const crew=reverse?[miner,boss]:[boss,miner];
+  function step(seconds,leaderGrid,minerGrid=leaderGrid) {
+    // tick() can sweep the whole registry on the first pilot. Update both
+    // entities first, even when only one of them has finished warping.
+    for(const [p,grid] of [[boss,leaderGrid],[miner,minerGrid]]) {
+      p.ship.mode=grid===null?"WARP":"STOP";
+      if(grid!==null)p.ship.grid=grid;
+    }
+    for(const p of crew)f.tick(p,seconds*1000);
+  }
+  for(const time of [0,2,18])step(time,"station");
+  const original=f.runtime.getFleetForCharacter(2);
+  assert(original&&original.members.get(2).job===1);
+  assert.equal(f.runtime.getFleetForCharacter(1),original);
+  const mark=f.calls.length;
+  function together() {
+    for(const p of crew) {
+      assert.equal(f.runtime.getFleetForCharacter(p.session.characterID),original);
+      assert.doesNotMatch(p.s.fleetGroupStatus,/paused/);
+    }
+    assert.equal(original.members.get(2).job,1);
+    assert.deepEqual(f.calls.slice(mark).filter(call=>[1,2].includes(call[1])),[]);
+  }
+  return {f,boss,miner,original,step,together};
+}
+
+test("automatic fleet keeps its native record on the station-belt round trip in both tick orders",t=>{
+  for(const order of [false,true]) {
+    const {step,together,boss,miner}=travelCrew(t,order);
+    for(const [where,times] of [[null,[20,50]],["belt",[52,68,70,72]],[null,[74,100]],["station",[102,118,120]]]) {
+      for(const time of times){step(time,where);together();}
+      if(where)for(const p of [boss,miner])assert.equal(p.s.fleetActiveGroup,"auto:300:"+where);
+    }
+  }
+});
+
+test("staggered arrival waits for the automatic boss even beyond a full settle interval",t=>{
+  for(const bossLast of [true,false])for(const order of [false,true]) {
+    const {step,together}=travelCrew(t,order);
+    step(20,null);together();
+    for(const time of [32,48,72,98]) {
+      step(time,bossLast?null:"belt",bossLast?"belt":null);
+      together();
+    }
+    for(const time of [100,114,116,132]){step(time,"belt");together();}
+  }
+});
+
+test("a destination fleet cannot recruit a settled early arrival before its boss settles",t=>{
+  const {f,miner,step,together}=travelCrew(t,true);
+  const other=f.pilot(3);
+  other.ship.grid="belt";
+  f.tick(other,19000);
+  step(20,null);
+  step(36,null);
+  const separate=f.membership.get(3);
+  assert(separate&&separate!==f.membership.get(1));
+  step(40,null,"belt");step(58,null,"belt");together();
+  step(60,"belt");step(74,"belt");together();
+  assert.equal(f.membership.get(3),separate);
+  step(76,"belt");
+  assert.equal(f.membership.get(3),f.membership.get(miner.session.characterID));
+  together();
+});
+
+test("one settled miner on another grid splits without moving its former boss's fleet",t=>{
+  const {f,step,original}=travelCrew(t);
+  step(20,"station","other");step(34,"station","other");
+  assert.equal(f.membership.get(1),original.fleetID);
+  step(36,"station","other");
+  assert.equal(f.runtime.getFleetForCharacter(2),original);
+  assert.notEqual(f.membership.get(1),original.fleetID);
+  assert(f.membership.has(1));
+  step(38,"station");step(54,"station");
+  assert.equal(f.runtime.getFleetForCharacter(1),original);
+  assert.equal(f.runtime.getFleetForCharacter(2),original);
+});
+
+test("pending invites, a manual fleet and a reserved passenger survive a shared grid move",t=>{
+  const {f,boss,miner,step,original}=travelCrew(t);
+  const pending=f.pilot(4), outsider=f.pilot(5), passenger=f.pilot(6);
+  const manual=f.runtime.createFleetRecord(outsider.session);
+  f.runtime.inviteCharacter(boss.session,original.fleetID,6,null,null,null,{autoAccept:true});
+  f.group.reserve(passenger.session,passenger.s,{retreated:true});
+  const invite={fleetID:manual.fleetID};
+  f.runtime.runtimeState.invitesByCharacter.set(4,invite);
+  for(const p of [pending,outsider,passenger]){p.ship.grid="belt";f.tick(p,19000);}
+  const mark=f.calls.length;
+  step(20,null);step(32,null,"belt");step(50,null,"belt");
+  step(52,"belt");step(68,"belt");
+  assert.equal(f.membership.get(1),original.fleetID);
+  assert.equal(f.membership.get(2),original.fleetID);
+  assert.equal(f.membership.has(4),false);
+  assert.equal(f.runtime.runtimeState.invitesByCharacter.get(4),invite);
+  assert.equal(f.membership.get(5),manual.fleetID);
+  assert.equal(f.membership.get(6),original.fleetID);
+  assert.equal(passenger.s.fleetReservation.retreated,true);
+  assert.deepEqual(f.calls.slice(mark),[]);
+});
+
+test("returning together without a booster preserves boss and object even when the owner has a higher ID",t=>{
+  const {f,boss,miner,step,together}=travelCrew(t,true);
+  boss.s.job="mining";
+  f.scene.getGridBubbleIDForEntity=ship=>ship.grid;
+  for(let n=0;n<10;n++){
+    const when=20+n*80;
+    step(when,null);
+    step(when+12,null,"spot"+n);step(when+30,null,"spot"+n);
+    step(when+40,"spot"+n);step(when+60,"spot"+n);
+    together();
+  }
+  assert.equal(miner.s.fleetGroupStatus,"Fleet group ready.");
+});
+
+test("two established crews arriving at separate locations neither swap nor reform",t=>{
+  const {f,boss,miner,step,together}=travelCrew(t);
+  const other=f.pilot(3),otherMiner=f.pilot(4);
+  other.s.job="boosting";otherMiner.s.job="mining";
+  for(const p of [other,otherMiner]){p.ship.grid="old";f.tick(p,19000);}
+  step(20,"station");step(36,"station");
+  const second=f.membership.get(3);
+  assert(second&&second!==f.membership.get(1));assert.equal(f.membership.get(4),second);
+  const mark=f.calls.length;
+  other.ship.mode=otherMiner.ship.mode="WARP";
+  step(40,null);
+  other.ship.mode=otherMiner.ship.mode="STOP";
+  other.ship.grid=otherMiner.ship.grid="ice";
+  step(52,"ore");step(68,"ore");step(70,"ore");
+  together();assert.equal(f.membership.get(3),second);assert.equal(f.membership.get(4),second);
+  assert.deepEqual(f.calls.slice(mark),[]);
+});

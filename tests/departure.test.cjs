@@ -1,6 +1,11 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+test('Lyra recall waits for confirmed bay inventory',async()=>{
+  const f=fixture(),seen=require('./support/lyra.cjs')(f.session);
+  const trip=f.run();seen();f.bay(1);await f.step();assert.equal(await trip,123);seen('drone/recall');
+});
+
 const { createDeparture, createTransportArrival, installNavigation } = require("../lib/departure");
 const { createController } = require("../lib/controller");
 
@@ -314,4 +319,131 @@ test("accepted manual navigation marks the mining origin; refused commands and s
   assert.throws(() => service.Handle_CmdGotoDirection([], session), /movement refused/);
   scheduled = true; service.Handle_CmdFollowBall([90, 500], session);
   assert.deepEqual(recorded, [session, session, session]);
+});
+
+function groupWarpFixture(blockedPilot, outcome="ok") {
+  const boss={characterID:1,shipID:101,socket:{}},member={characterID:2,shipID:102,socket:{}};
+  const vessels=new Map([boss,member].map(p=>[p,{itemID:p.shipID,kind:"ship",mode:"GOTO"}]));
+  const pilots=[boss,member],calls=[],messages=[],errors=[],queued=new Set(),sleepers=[];
+  const scene={getShipEntityForSession:p=>vessels.get(p),dynamicEntities:new Map(),sessions:new Map([[1,boss],[2,member]]),
+    getGridBubbleIDForEntity:()=>42,hasQueuedWarpOrder:ship=>queued.has(ship)};
+  const getSpace=()=>({getSceneForSession:()=>scene});
+  const api={surveyGrid:()=>"belt",surveyResource:()=>99,miningSite:()=>true,modules:()=>[],candidates:()=>[]};
+  const mining='["Miners","miner"]',fighters='["Fighters","defense"]';
+  const controller=createController(()=>api,getSpace,e=>errors.push(e),{get:()=>({launchDrones:true,droneGroupKey:mining}),save(){}});
+  for(const p of pilots) {
+    p.sendNotification=(event,kind,payload)=>{
+      if(event==="OnAutoMiningLaunchDrones")messages.push({pilot:p,...JSON.parse(payload[0])});
+    };
+    controller.dronesReady(p);controller.command(p,{action:"on"});
+  }
+  let blocked=blockedPilot,settle;
+  const guard=createDeparture({controller,getSpace,getDrones:()=>({isDroneEntity:()=>false}),
+    userError:reason=>{throw Error(reason);},sleep:()=>new Promise(resolve=>sleepers.push(resolve))});
+  guard.fleetFollowers=()=>[member];
+  controller.prepareDeparture=p=>p.characterID!==blocked;
+  controller.setDepartureGuard(guard);
+  class Service {
+    Handle_CmdWarpToStuff(){
+      calls.push("native");
+      if(outcome==="throw")throw Error("refused");
+      if(outcome==="defer")return new Promise(resolve=>{settle=resolve;});
+      for(const ship of vessels.values())queued.add(ship);
+      return "warping";
+    }
+    Handle_CmdStop(){calls.push("manual stop");return "stopped";}
+  }
+  installNavigation(Service,controller,guard);
+  const service=new Service();
+  return {boss,member,pilots,vessels,scene,getSpace,api,controller,guard,calls,messages,errors,queued,mining,fighters,
+    start:()=>service.Handle_CmdWarpToStuff(["station",600],boss,{fleet:true}),
+    stop:p=>service.Handle_CmdStop([],p),
+    async resume(){blocked=null;for(const done of sleepers.splice(0))done();await Promise.resolve();},
+    finish:()=>settle("native return")};
+}
+
+test("fleet warp protects both pilots during industrial wait, delayed native result and cancellation",async()=>{
+  for(const blocked of [1,2])for(const outcome of ["ok","throw","cancel","defer"]) {
+    const f=groupWarpFixture(blocked,outcome);
+    f.controller.tick(f.scene,1000);
+    assert.equal(f.messages.length,2);
+    const trip=f.start();
+    await Promise.resolve();await Promise.resolve();
+    assert.deepEqual(f.calls,[]);
+    for(const p of f.pilots)assert.equal(f.guard.pending(p),true);
+    if(outcome==="cancel") {
+      const other=f.pilots[blocked===1?1:0];
+      assert.equal(f.stop(f.pilots[blocked-1]),"stopped");
+      await f.resume();
+      await assert.rejects(trip,/manual navigation/);
+      assert.deepEqual(f.calls,["manual stop"]);
+      assert.equal(f.guard.pending(other),false);
+    }else{
+      await f.resume();
+      if(outcome==="throw")await assert.rejects(trip,/refused/);
+      else if(outcome==="defer"){
+        await new Promise(resolve=>setImmediate(resolve));
+        for(const p of f.pilots)assert.equal(f.guard.pending(p),true);
+        f.finish();assert.equal(await trip,"native return");
+      }else assert.equal(await trip,"warping");
+      assert.deepEqual(f.calls,["native"]);
+    }
+    for(const p of f.pilots)assert.equal(f.guard.pending(p),false);
+    f.queued.clear();
+    // Even if no scene tick occurred while waiting, old authorizations are dead.
+    for(const m of f.messages)assert.throws(()=>f.controller.droneClaim(m.pilot,m.id),/no longer/);
+    assert.deepEqual(f.errors,[]);
+  }
+});
+
+test("a rat arriving while the other ship prepares cannot trigger fighter launches on either pilot",async()=>{
+  const {createRatDefense}=require("../lib/ratDefense"),{createDroneLaunch}=require("../lib/droneLaunch");
+  for(const blocked of [1,2]) {
+    const f=groupWarpFixture(blocked);
+    const drones=createDroneLaunch({getAPI:()=>f.api,getSpace:f.getSpace,pendingDeparture:p=>f.guard.pending(p)});
+    const defense=createRatDefense("unused",{drones,native:{isDroneEntity:()=>false},getAPI:()=>f.api});
+    const states=f.pilots.map(p=>({characterID:p.characterID,shipID:p.shipID,job:"mining",enabled:true,
+      ratDefenseEnabled:true,droneClientReady:true,ratFighterGroupKey:f.fighters,ratMiningGroupKey:f.mining}));
+    const trip=f.start();
+    await Promise.resolve();await Promise.resolve();
+    f.scene.dynamicEntities.set(90,{itemID:90,kind:"ship",nativeNpc:true,operatorKind:"asteroidBeltRat"});
+    function wave(time) {
+      f.pilots.forEach((p,i)=>{
+        const ship=f.vessels.get(p),s=states[i];
+        defense.tick(p,s,f.scene,ship,time);
+        if(s.ratGroupNonce)defense.setGroups(p,s,{nonce:s.ratGroupNonce,characterID:p.characterID,shipID:p.shipID,
+          miningKey:f.mining,fighterKey:f.fighters,miningIDs:[1011],fighterIDs:[1022]});
+        defense.tick(p,s,f.scene,ship,time+1);
+      });
+    }
+    wave(1000);assert.deepEqual(f.messages,[]);
+    await f.resume();assert.equal(await trip,"warping");
+    wave(18000);assert.deepEqual(f.messages,[]);
+    f.queued.clear();
+    for(const ship of f.vessels.values())ship.pendingWarp={};
+    wave(34000);assert.deepEqual(f.messages,[]);
+    for(const ship of f.vessels.values()){ship.pendingWarp=null;ship.mode="WARP";}
+    wave(50000);assert.deepEqual(f.messages,[]);
+    for(const ship of f.vessels.values())ship.mode="STOP";
+    f.api.miningSite=()=>false;
+    wave(66000);assert.deepEqual(f.messages,[]);
+    f.api.miningSite=()=>true;
+    wave(82000);
+    assert.deepEqual(f.messages.map(m=>[m.characterID,m.kind]),[[1,"ratFighters"],[2,"ratFighters"]]);
+    for(const m of f.messages)assert.equal(drones.claim(m.pilot,states[m.characterID-1],m.id).groupKey,f.fighters);
+  }
+});
+
+test("overlapping fleet preparations release only their own pilot and ship holds",()=>{
+  const f=groupWarpFixture(null),other={characterID:3,shipID:103};
+  const first=f.guard.holdFleet(f.pilots);
+  const second=f.guard.holdFleet([f.member,other]);
+  first();first();
+  assert.equal(f.guard.pending(f.boss),false);
+  assert.equal(f.guard.pending(f.member),true);
+  assert.equal(f.guard.pending(other),true);
+  f.member.shipID=202;other.characterID=99;
+  assert.equal(f.guard.pending(f.member),false);
+  assert.equal(f.guard.pending(other),false);
+  second();
 });

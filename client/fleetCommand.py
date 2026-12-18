@@ -11,6 +11,7 @@ def _am_build_fleet_command():
     from carbonui.primitives.container import Container
     from carbonui.primitives.fill import Fill
     from eve.client.script.ui.control.eveLabel import Label
+    Button, Checkbox, Combo, Field = _am_window_class.OrbitWidgets
 
     def tr(key):
         return _AM_FLEET_LOCALES.get(_am_language(), {}).get(key, _am_tr(key))
@@ -29,9 +30,9 @@ def _am_build_fleet_command():
 
     def section(parent, value):
         row = Container(parent=parent, align=C.TOTOP, height=36, padTop=6, padBottom=5)
-        Fill(bgParent=row, align=C.TOTOP, height=1, color=(0.75, 0.82, 0.85, 0.25), state=C.UI_DISABLED)
-        Label(parent=row, align=C.CENTERLEFT, left=4, text=safe(tr(value)), fontsize=16,
-            color=(0.86, 0.91, 0.93, 1.0), state=C.UI_DISABLED)
+        Fill(parent=row, align=C.TOTOP, height=1, color=(.16,.26,.31,.86), state=C.UI_DISABLED)
+        Label(parent=row, align=C.CENTERLEFT, left=3, bold=True, text=safe(tr(value)).upper(), fontsize=14,
+            color=(.33,.87,.84,1), state=C.UI_DISABLED)
 
     class FleetCommandWindow(_am_window_class):
         default_windowID = 'EveJSAutoMiningFleetCommand'
@@ -54,29 +55,39 @@ def _am_build_fleet_command():
             self.rows, self.checks = [], {}
             self.busy = False
             self.signature, self.orderSignature = None, None
-            main = self.content
-            Fill(bgParent=main, color=(0.025, 0.035, 0.04, 0.96), state=C.UI_DISABLED)
-            header = Container(parent=main, align=C.TOTOP, height=94, padding=(18, 12, 18, 8))
-            Label(parent=header, align=C.TOTOP, text=tr('Fleet Command'), fontsize=26, height=36)
-            label(header, 'One order. Selected pilots. Personal settings stay saved.')
-            self.status = label(header, 'Loading fleet...', padTop=6, color=(0.57, 0.78, 0.82, 1))
-            footer = Container(parent=main, align=C.TOBOTTOM, height=65, padding=(18, 10, 18, 8))
-            self.summary = label(footer, 'Choose pilots, then send an order.')
-            self.results = label(footer, '', padTop=7)
-            body = Container(parent=main, align=C.TOALL, padding=(18, 0, 18, 8))
-            left = Container(parent=body, align=C.TOLEFT, width=260, padRight=14)
+            main = self.OrbitShell()
+            self._lyraBody = Fill(bgParent=main, color=(.032,.055,.074,.99), state=C.UI_DISABLED)
+            self.OrbitHeader(main, True)
+            self._orbitTitle.text = tr('Fleet Command').upper()
+            self.status = self.statusLabel
+            self._orbitMeters = []
+            for i, key in enumerate(('pilots', 'selected pilots')):
+                box = Container(parent=self._orbitBar, align=C.TOPRIGHT, left=24+178*(1-i), top=22, width=176, height=69, state=C.UI_DISABLED)
+                Fill(parent=box, align=C.TOLEFT, width=1, color=(.19,.33,.42,1), state=C.UI_DISABLED)
+                Label(parent=box, align=C.TOPLEFT, left=15, top=6, text=tr(key).upper(), fontsize=13, color=(.64,.76,.82,1), bold=True, state=C.UI_DISABLED)
+                self._orbitMeters.append(Label(parent=box, align=C.TOPLEFT, left=15, top=29, text='-', fontsize=21, bold=True, color=self._orbitColor, state=C.UI_DISABLED))
+            self.status.padding = (140, 68, 410, 0)
+            self.status.text = tr('Loading fleet...')
+            footer = Container(parent=main, align=C.TOBOTTOM, height=62, padding=(16, 6, 16, 0))
+            Fill(bgParent=footer, color=(.07,.12,.15,1), state=C.UI_DISABLED)
+            self.summary = label(footer, 'Choose pilots, then send an order.', padding=(14,6,10,0), color=self._orbitColor)
+            self.results = label(footer, '', padding=(14,3,10,0), maxLines=1)
+            body = Container(parent=main, align=C.TOALL, padding=(18, 12, 18, 8))
+            left = Container(parent=body, align=C.TOLEFT, width=290, padRight=16)
             section(left, 'Fleet pilots')
             tools = Container(parent=left, align=C.TOTOP, height=36)
             button(tools, 'Miners', self.SelectMiners, align=C.TOLEFT, width=90)
             button(tools, 'All', self.SelectAll, align=C.TOLEFT, width=70, padLeft=6)
-            button(tools, 'Clear', self.ClearSelection, align=C.TOLEFT, width=90, padLeft=6)
+            button(tools, 'Clear', self.ClearSelection, align=C.TOLEFT, width=84, padLeft=6)
             self.pilotList = ScrollContainer(parent=left, align=C.TOALL)
-            right = Container(parent=body, align=C.TORIGHT, width=260, padLeft=14)
+            right = Container(parent=body, align=C.TORIGHT, width=268, padLeft=16)
             section(right, 'Fleet actions')
-            label(right, 'Controls apply to the selected pilots.', padding=(6, 6, 6, 8))
-            button(right, 'Start / Resume', lambda *a: self.Send('start'), align=C.TOTOP, height=34, padBottom=8)
-            button(right, 'Stop + recall drones', lambda *a: self.Send('stop'), align=C.TOTOP, height=34, padBottom=8)
-            button(right, 'Recall drones', lambda *a: self.Send('recall'), align=C.TOTOP, height=34, padBottom=8)
+            right.hint = tr('Controls apply to the selected pilots.')
+            self.orbitActions = []
+            for key, caption in [('start','Start / Resume'), ('recall','Recall drones'), ('stop','Stop + recall drones')]:
+                host = Container(parent=right, align=C.TOTOP, height=38, padTop=11 if key == 'stop' else 0, padBottom=8)
+                Fill(bgParent=host, color=(.26,.12,.12,1) if key == 'stop' else (.08,.16,.19,1), state=C.UI_DISABLED)
+                self.orbitActions.append(button(host, caption, (lambda a: lambda *args: self.Send(a))(key), align=C.TOTOP, height=36))
             label(right, 'Recall orders use normal drone return behaviour.', padding=(6, 0, 6, 12))
             section(right, 'Order log')
             self.orderList = ScrollContainer(parent=right, align=C.TOALL)
@@ -84,29 +95,31 @@ def _am_build_fleet_command():
             tabs = Container(parent=middle, align=C.TOTOP, height=44, padBottom=8)
             self.commandButtons = {}
             for page, caption in [('mining', 'Mining'), ('filter', 'Mining Filter'), ('drones', 'Mining drones')]:
-                self.commandButtons[page] = button(tabs, caption, self.CommandPageCallback(page), align=C.TOLEFT, width=190, height=34, padRight=8)
-            label(middle, 'Orders end when you stop or leave the fleet. Personal settings stay saved.', padding=(6, 6, 6, 8))
+                part = Container(parent=tabs, align=C.TOLEFT_PROP, width=1.0/3, padRight=4)
+                self.commandButtons[page] = button(part, caption, self.CommandPageCallback(page), align=C.TOTOP, height=38)
+            self.status.hint = tr('Orders end when you stop or leave the fleet. Personal settings stay saved.')
             self.commandPanels = dict((page, Container(parent=middle, align=C.TOALL, state=C.UI_HIDDEN)) for page in ('mining', 'filter', 'drones'))
+            self.orbitApply = {}
+            for key, submit, reset, first, second in [('mining', 'Apply mining order', 'Restore personal mining settings', 'mining', 'restoreMining'),
+                   ('filter', 'Apply ore order', 'Restore personal filters', 'filter', 'restore'),
+                   ('drones', 'Apply drone targeting order', 'Restore personal drone targeting', 'drones', 'restoreDrones')]:
+                row = Container(parent=self.commandPanels[key], align=C.TOBOTTOM, height=40, padTop=8)
+                for caption, action in [(reset, second), (submit, first)]:
+                    host = Container(parent=row, align=C.TOLEFT_PROP, width=.5, padRight=6)
+                    widget = button(host, caption, (lambda a: lambda *args: self.Send(a))(action), align=C.TOTOP, height=36)
+                    self.orbitApply[action] = widget
             mining = ScrollContainer(parent=self.commandPanels['mining'], align=C.TOALL)
             section(mining, 'Targeting')
             for key, caption, checked in [('lock', 'Lock targets automatically', True), ('approach', 'Approach out-of-range ore', False)]:
                 self._toggles[key] = Checkbox(parent=mining, align=C.TOTOP, height=34, text=tr(caption), checked=checked, callback=self.Changed)
-            label(mining, 'Target priority')
-            self.orderEdit = Combo(parent=mining, align=C.TOTOP, options=[(tr(caption), key) for caption, key in
+            self.orderEdit = Combo(parent=Field(mining, 'Target priority', hint='Target priority'), align=C.TOTOP, options=[(tr(caption), key) for caption, key in
                 [('Nearest first', 'nearest'), ('Furthest first', 'furthest'), ('Largest volume first', 'largest'), ('Smallest volume first', 'smallest')]], select='nearest', callback=self.Changed)
             self.scopeLabel = label(mining, '')
-            self.priorityHint = label(mining, '', padBottom=12)
+            self.priorityHint = label(mining, '', state=C.UI_HIDDEN)
             section(mining, 'Mining support')
             for key, caption in [('survey', 'Automatic survey'), ('compress', 'Automatic compression')]:
                 self._toggles[key] = Checkbox(parent=mining, align=C.TOTOP, height=34, text=tr(caption), checked=False, callback=self.Changed)
-            label(mining, 'Survey seconds')
-            self.timerEdit = SingleLineEditInteger(parent=mining, align=C.TOTOP, height=34, setvalue=60, minValue=6, maxValue=86400, OnChange=self.Changed)
-            label(mining, 'Default 60 | Minimum 6', padTop=6, padBottom=14)
-            button(mining, 'Apply mining order', lambda *a: self.Send('mining'), align=C.TOTOP, height=34, padBottom=8)
-            button(mining, 'Restore personal mining settings', lambda *a: self.Send('restoreMining'), align=C.TOTOP, height=34)
-            applyRow = Container(parent=self.commandPanels['filter'], align=C.TOBOTTOM, height=80, padTop=6)
-            button(applyRow, 'Apply ore order', lambda *a: self.Send('filter'), align=C.TOTOP, height=34, padBottom=6)
-            button(applyRow, 'Restore personal filters', lambda *a: self.Send('restore'), align=C.TOTOP, height=34)
+            self.timerEdit = SingleLineEditInteger(parent=Field(mining, 'Survey seconds', small=True, hint='Default 60 | Minimum 6'), align=C.TOTOP, height=34, setvalue=60, minValue=6, maxValue=86400, OnChange=self.Changed)
             self.BuildOreFilter(self.commandPanels['filter'])
             drones = ScrollContainer(parent=self.commandPanels['drones'], align=C.TOALL)
             section(drones, 'Automatic mining drone orders')
@@ -118,12 +131,11 @@ def _am_build_fleet_command():
             label(drones, 'Drone targeting mode')
             self.mineDroneModeEdit = Combo(parent=drones, align=C.TOTOP, options=[(tr(caption), key) for caption, key in
                 [('Spread: separate asteroids when possible', 'spread'), ('Focus: same best asteroid', 'focus')]], select='spread', callback=self.Changed)
-            button(drones, 'Apply drone targeting order', lambda *a: self.Send('drones'), align=C.TOTOP, height=34, padTop=14, padBottom=8)
-            button(drones, 'Restore personal drone targeting', lambda *a: self.Send('restoreDrones'), align=C.TOTOP, height=34)
             self.SelectCommandPage('mining', False)
             self.UpdatePriorityHint()
             _am_uthread.new(self.Refresh, True)
             _am_uthread.new(self.Poll)
+            _am_uthread.new(self.OrbitReveal)
             try:
                 from carbonui.uianimations import animations
                 animations.FadeTo(body, startVal=0.4, endVal=1.0, duration=0.2)
@@ -181,6 +193,10 @@ def _am_build_fleet_command():
             except Exception as error:
                 if not self.destroyed:
                     self.status.text = safe(unicode(error))
+                    self._orbitProblem = True
+                    self.rows, self.selected = [], set()
+                    self.DrawPilots()
+                    self.OrbitPose(False)
             finally:
                 self.busy = self._busy = False
 
@@ -193,12 +209,15 @@ def _am_build_fleet_command():
                 self.Close()
 
         def Show(self, result):
+            self._orbitHasReply = True
             self.rows = result['pilots']
             self.selected.intersection_update(set(row['characterID'] for row in self.rows if row['online']))
             if 'catalog' in result:
                 self.LoadOreCatalog(result['catalog'])
                 self.DrawLists()
-            self.status.text = safe(tr('Fleet leader controls') + '  |  ' + str(len(self.rows)) + ' ' + tr('pilots'))
+            self.status.text = safe(tr('One order. Selected pilots. Personal settings stay saved.'))
+            self._orbitProblem = False
+            self._orbitMeters[0].text = str(len(self.rows))
             self.DrawPilots()
             orders = result.get('orders', [])
             signature = _am_json.dumps(orders, sort_keys=True)
@@ -227,7 +246,9 @@ def _am_build_fleet_command():
             self.checks = {}
             for row in self.rows:
                 cid = row['characterID']
-                tile = Container(parent=self.pilotList, align=C.TOTOP, height=120, padBottom=6)
+                tile = Container(parent=self.pilotList, align=C.TOTOP, height=122, padBottom=6)
+                Fill(bgParent=tile, color=(.068,.115,.145,1), state=C.UI_DISABLED)
+                Fill(parent=tile, align=C.TOLEFT, width=2, color=self._orbitColor if row['enabled'] else (.17,.22,.27,1), state=C.UI_DISABLED)
                 Fill(bgParent=tile, color=(0.06, 0.09, 0.11, 1), state=C.UI_DISABLED)
                 checkbox = Checkbox(parent=tile, name='FleetCommandPilot%s' % cid, align=C.TOTOP, height=32,
                     text=self.PilotName(row), checked=cid in self.selected, callback=self.TogglePilot(cid))
@@ -243,7 +264,7 @@ def _am_build_fleet_command():
                     label(tile, 'Fleet mining settings active', padding=(30, 4, 6, 0), color=(0.57, 0.78, 0.82, 1))
                 if any(key in ('mineDroneOrder', 'mineDroneMode') for key in row.get('overridden', [])):
                     label(tile, 'Fleet drone targeting active', padding=(30, 4, 6, 0), color=(0.57, 0.78, 0.82, 1))
-                    tile.height = 142
+                    tile.height = 150
 
         def TogglePilot(self, cid):
             def toggle(widget, *args):
@@ -257,7 +278,18 @@ def _am_build_fleet_command():
         def UpdateSelection(self):
             for cid, checkbox in self.checks.items():
                 checkbox.SetChecked(cid in self.selected, report=False)
-            self.summary.text = safe(str(len(self.selected)) + ' ' + tr('selected pilots'))
+            self.summary.text = safe(str(len(self.selected)) + ' ' + tr('selected pilots') + '    /    ' + tr('Orders end when you stop or leave the fleet. Personal settings stay saved.'))
+            self._orbitMeters[1].text = str(len(self.selected))
+            eligible = set(row['job'] for row in self.rows if row['characterID'] in self.selected and row['online'])
+            for control in self.orbitActions:
+                control.state = C.UI_NORMAL if eligible else C.UI_DISABLED
+                control.opacity = 1. if eligible else .48
+            for action, control in self.orbitApply.items():
+                enabled = 'mining' in eligible or action in ('drones', 'restoreDrones') and 'boosting' in eligible
+                enabled = enabled and (action != 'filter' or bool(self._selected))
+                control.state = C.UI_NORMAL if enabled else C.UI_DISABLED
+                control.opacity = 1. if enabled else .48
+            self.OrbitPose(not self._orbitProblem and bool(self.rows) and not self.selected and not any(row['enabled'] or row.get('override') for row in self.rows))
 
         def SelectMiners(self, *args):
             self.selected = set(row['characterID'] for row in self.rows if row['online'] and row['job'] == 'mining')
@@ -273,6 +305,8 @@ def _am_build_fleet_command():
 
         def Changed(self, *args):
             self.UpdatePriorityHint()
+            if hasattr(self, "summary") and hasattr(self, "orbitApply"):
+                self.UpdateSelection()
 
         def SetNotice(self, message):
             self.results.text = safe(message)

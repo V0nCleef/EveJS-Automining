@@ -107,9 +107,44 @@ last = emitted.index('_AM_PATTERN_TRANSLATIONS = dict((language, list(zip(')
 end = emitted.index('\n', last)
 bundle_scope = {'session': SimpleNamespace(languageID='EN'), 'unicode': str}
 exec(compile(emitted[start:end], '<emitted-localization>', 'exec'), bundle_scope)
+language_rpc = """
+const {installLanguages} = require('./lib/clientSource');
+const {translations} = require('./client/locales.json');
+class Service {}
+installLanguages(Service,process.cwd());
+const rpc=new Service(), result={};
+for (const [key,rows] of Object.entries(translations)){
+  const hash=require('node:crypto').createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+  result[key]=rpc.Handle_AutoMiningLanguage([key,hash],{characterID:8});
+}
+process.stdout.write(JSON.stringify(result));
+"""
+packs=json.loads(subprocess.check_output(['node','-e',language_rpc],cwd=root))
+calls=[]
+def fetch(code,digest):
+    calls.append(code)
+    return packs[code]
+bundle_scope['sm']=SimpleNamespace(RemoteSvc=lambda name:SimpleNamespace(AutoMiningLanguage=fetch))
+bundle_scope['session'].charid=8
+bundle_scope['_am_language_ready']()
+assert not calls
+bundle_scope['session'].languageID='FR'
+original=packs['fr']
+packs['fr']='AAAA'+original[4:]
+bundle_scope['_am_language_ready']()
+assert 'fr' not in bundle_scope['_AM_TRANSLATIONS'] and bundle_scope['_am_tr']('Mining')=='Mining'
+packs['fr']=original
 for language in ('en','de','fr','es','it','ru','zh','ja','ko'):
     bundle_scope['session'].languageID = language.upper()
+    bundle_scope['_am_language_ready']()
+    count=len(calls)
+    bundle_scope['_am_language_ready']()
+    assert len(calls)==count
     rows = catalog if language == 'zh' else scope['_AM_TRANSLATIONS'].get(language, {})
+    warning = 'Jettison requires a dedicated ore or mining hold.'
+    translated = bundle_scope['_am_status'](warning)
+    assert translated == (warning if language == 'en' else rows[warning]), language
+    assert (translated == warning) == (language == 'en'), language
     for source in locales['keys']:
         expected = source if language == 'en' else rows[source].replace('AutoMining', scope['_AM_NAMES'][language])
         assert bundle_scope['_am_tr'](source) == expected, (language, source)

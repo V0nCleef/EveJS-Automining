@@ -1,0 +1,42 @@
+{
+  "Amarr-awake": {
+    "bytes": 45778,
+    "sha256": "3d9fa8d28675703227ec225c99e2453f9c778905cf6dcca7e61832914f9a5170"
+  },
+  "Amarr-reactions": {
+    "bytes": 56764,
+    "sha256": "6a7db053345897c4fb8474401000051970df2184cfd47a65e334e751a35b544b"
+  },
+  "Caldari-awake": {
+    "bytes": 43952,
+    "sha256": "596ad675dcd8170370d0e6e0ee49814961a82433f0779ce95a8eff40051021e1"
+  },
+  "Caldari-reactions": {
+    "bytes": 56455,
+    "sha256": "e881ea04a133fca30db8b9e5ba9685e6f8190eee91800487b4fcb09b7771a1e8"
+  },
+  "Gallente-awake": {
+    "bytes": 44773,
+    "sha256": "f6c654c0ed4f97f4608963f3ceff61789a40a9cd6583740e45ece7df8d0fd5af"
+  },
+  "Gallente-reactions": {
+    "bytes": 55088,
+    "sha256": "f249f0810c97589054f922e4ddaa364379730e8c390b451d24a199871b95833b"
+  },
+  "Minmatar-awake": {
+    "bytes": 43314,
+    "sha256": "e016640dd2628bef862aeeb3b6fbd0dd459effa512832772fc244855b694f741"
+  },
+  "Minmatar-reactions": {
+    "bytes": 55507,
+    "sha256": "5c3c64904723264e679607ae78c96e6533a1d74369a65d13e3f9ca639b0e0a0a"
+  },
+  "Neutral-awake": {
+    "bytes": 45411,
+    "sha256": "d38f2c12fd9ffaa68a108ab4f32ae1523db72e3f25dd89fcd18bf15a7e84f188"
+  },
+  "Neutral-reactions": {
+    "bytes": 56457,
+    "sha256": "30176838ed662c5aca89407c3f1d7b9a99c3f663cfd5928e86d868539df3500a"
+  }
+}

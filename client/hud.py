@@ -3,6 +3,31 @@
 _am_window_class = None
 
 
+def _am_origin(race, blood):
+    import os
+    chosen = os.environ.get('AUTOMINING_LYRA_FACTION', '').lower()
+    if chosen in ('amarr', 'caldari', 'gallente', 'minmatar'):
+        return chosen
+    known = {1:1, 2:1, 11:1, 3:2, 4:2, 14:2, 5:4, 6:4, 13:4, 7:8, 8:8, 12:8}
+    nation = {1:'caldari', 2:'minmatar', 4:'amarr', 8:'gallente'}
+    if isinstance(race, bool) or isinstance(blood, bool) or blood and known.get(blood) != race:
+        return 'opal'
+    return nation.get(race, 'opal')
+
+
+def _am_idle(snapshot):
+    # Only positive idle indications qualify. Keep errors, pending orders and travel visible.
+    if not snapshot or 'enabled' not in snapshot or snapshot.get('fleetOverride') or (snapshot.get('haul') or {}).get('id'):
+        return False
+    status = snapshot.get('status') or ''
+    if not snapshot['enabled']:
+        return status in ('AutoMining is off.', 'AutoMining stopped.', '')
+    return status.startswith(('Paused while docked.', 'Paused; waiting for a mining ship in space.',
+        'Waiting to resume: no ore, ice or gas in this local grid.', 'Waiting for matching resources nearby.',
+        'Mining modules manually paused.', 'Transport is off.', 'Transport ready for global fleet pickups.',
+        'Transport ready for fleet pickup.', 'Waiting to undock in a ship with online mining modules.'))
+
+
 def _am_build_window_class():
     from carbonui import uiconst as C
     from carbonui.control.window import Window
@@ -72,17 +97,161 @@ def _am_build_window_class():
                 widget.fontsize = size
             return widget
 
+    teal = (.33,.87,.84,1)
+    divider = (.16,.26,.31,.86)
+    white = (.88,.93,.96,1)
+
+    class Action(_NativeButton):
+        def __init__(self, **kw):
+            self._amHeight = kw.pop('actionHeight', 36)
+            self._amWidth = kw.get('width', 0) or 0
+            _NativeButton.__init__(self, **kw)
+
+        def get_intrinsic_height(self):
+            return self._amHeight
+
+        def get_intrinsic_width(self):
+            return max(self._amWidth, _NativeButton.get_intrinsic_width(self))
+
+        def PrepareLabel(self):
+            _NativeButton.PrepareLabel(self)
+            self._label.fontsize = 15
+
     def Button(**kwargs):
+        caption = kwargs.get('label')
+        primary = caption in ('Apply settings','Start / Resume')
+        danger = caption in ('Stop','Stop fleet AutoMining','Delete fleet preset')
+        height = kwargs.get('height', 36)
+        if kwargs.get('align') in (C.TOPLEFT, C.TOPRIGHT):
+            height = 32
+        if primary or caption in ('Stop','Reload'):
+            height = 40
+        elif kwargs.get('align') == C.TOTOP:
+            height = max(34, height)
+        kwargs['actionHeight'] = height
         kwargs.setdefault('fontsize', 15)
-        return _widget(_NativeButton, **kwargs)
+        control = _widget(Action, **kwargs)
+        if primary or danger:
+            ink = (.37,.93,.84) if primary else (.98,.48,.43)
+            Fill(parent=control, align=C.TOBOTTOM, height=2, padLeft=4, padRight=8, color=ink+(.9,), state=C.UI_DISABLED)
+            Fill(parent=control, align=C.TOALL, color=ink+(.115 if primary else .06,), state=C.UI_DISABLED)
+        return control
+
+    def Help(parent, hint):
+        icon = Container(parent=parent, align=C.CENTERLEFT, left=2, width=20, height=20,
+                         hint=hint, state=C.UI_NORMAL)
+        try:
+            import math
+            from carbonui.primitives.vectorlinetrace import VectorLineTrace
+            mark = VectorLineTrace(parent=icon, align=C.TOPLEFT, width=20, height=20, lineWidth=1.4, isLoop=True, state=C.UI_DISABLED)
+            for n in range(28):
+                theta = math.pi*n/14.
+                mark.AddPoint((10+8.7*math.cos(theta),10+8.7*math.sin(theta)),color=(.17,.65,.65,1))
+        except (ImportError,AttributeError,TypeError):
+            pass
+        _NativeLabel(parent=icon,align=C.CENTER,text='i',bold=True,fontsize=14,color=teal,state=C.UI_DISABLED)
+        return icon
+
+    def Field(parent, caption, small=False, hint=None, wide=False):
+        row = Container(parent=parent, align=C.TOTOP, height=48)
+        if small or wide:
+            editor = Container(parent=row, align=C.TORIGHT, width=110 if small else 340, padTop=8, padRight=3)
+            name = Container(parent=row, align=C.TOALL, padRight=12)
+        else:
+            name = Container(parent=row, align=C.TOLEFT_PROP, width=.43, padRight=10)
+            editor = Container(parent=row, align=C.TOALL, padTop=8, padRight=3)
+        if hint:
+            editor._amHelp = Help(name, _am_tr(hint))
+        _NativeLabel(parent=name, align=C.TOTOP, padding=(31 if hint else 4,12,0,0),
+                     text=_am_tr(caption), maxLines=2, fontsize=15, color=white, state=C.UI_DISABLED)
+        return editor
+
+    class SettingSwitch(_NativeCheckbox):
+        # Leave focus, mouse, keyboard, disabled state and change reporting
+        # with the native checkbox. Only its visual children are replaced.
+        def __init__(self, **kw):
+            self._amFace = None
+            self._amSize = kw.pop('rowHeight', 44)
+            _NativeCheckbox.__init__(self, **kw)
+            if not hasattr(self, 'children'):
+                return
+            # Checkbox inherits automatic sizing from its native container.
+            # Otherwise the hidden 16-pixel diode shrinks this row to 24px.
+            self.minHeight = self._amSize
+            if hasattr(self, 'DisableAutoSize'):
+                self.DisableAutoSize()
+            self.height = self._amSize
+            for part in tuple(self.children):
+                if part.name in ('text','diode'):
+                    # Native hover and enable transitions rewrite the label's alpha.
+                    # Hide the visual but keep its text and native input handling.
+                    part.display = False
+            face = self._amFace = Container(parent=self, idx=0, align=C.TOALL, state=C.UI_DISABLED)
+            self._amBase = Fill(bgParent=face, color=(.12,.24,.28,.01),state=C.UI_DISABLED)
+            Fill(parent=face,align=C.TOBOTTOM,height=1,color=(.17,.27,.32,.45),state=C.UI_DISABLED)
+            right = Container(parent=face,align=C.TORIGHT,width=105)
+            self._amTag = _NativeLabel(parent=right,align=C.CENTERRIGHT,left=58,text='',fontsize=13,bold=True,state=C.UI_DISABLED)
+            track = Container(parent=right,align=C.CENTERRIGHT,left=4,width=44,height=22,state=C.UI_DISABLED)
+            self._amTrack = Fill(bgParent=track,color=divider,state=C.UI_DISABLED)
+            self._amThumb = Fill(parent=track,align=C.TOPLEFT,top=3,left=3,width=16,height=16,color=white,state=C.UI_DISABLED)
+            name = Container(parent=face,align=C.TOALL,padRight=4)
+            self._amName = _NativeLabel(parent=name,align=C.TOTOP,padding=(4,11,0,0),maxLines=2,
+                                        text=kw.get('text',''),fontsize=15,color=white,state=C.UI_DISABLED)
+            self._amPaint()
+
+        def get_intrinsic_height(self):
+            return self._amSize
+
+        def _amPaint(self):
+            if self._amFace is None or not hasattr(self,'_amThumb'):
+                return
+            active = bool(self.GetValue())
+            if getattr(self, '_amActive', None) == active:
+                return
+            self._amActive = active
+            self._amTrack.color = (.10,.47,.46,1) if active else (.16,.22,.26,1)
+            self._amThumb.left = 25 if active else 3
+            self._amThumb.color = (.67,1.,.94,1) if active else (.60,.68,.73,1)
+            self._amTag.text = _am_tr('ON' if active else 'OFF')
+            self._amTag.color = teal if active else (.59,.68,.75,1)
+
+        def SetChecked(self,*args,**kw):
+            val = _NativeCheckbox.SetChecked(self,*args,**kw)
+            self._amPaint()
+            return val
+
+        def OnClick(self,*args,**kw):
+            val = _NativeCheckbox.OnClick(self,*args,**kw)
+            self._amPaint()
+            return val
+
+        def OnMouseEnter(self,*args):
+            _NativeCheckbox.OnMouseEnter(self,*args)
+            if self._amFace is not None:
+                self._amBase.opacity = .47
+
+        def OnMouseExit(self,*args):
+            _NativeCheckbox.OnMouseExit(self,*args)
+            if self._amFace is not None:
+                self._amBase.opacity = .01
 
     def Checkbox(**kwargs):
         kwargs.setdefault('fontsize', 15)
-        return _widget(_NativeCheckbox, **kwargs)
+        if kwargs.get('padLeft') or kwargs.get('name','').startswith('FleetCommandPilot'):
+            return _widget(_NativeCheckbox, **kwargs)
+        kwargs.setdefault('rowHeight',38 if kwargs.get('text') == 'Show AutoMining action messages' else 44)
+        return _widget(SettingSwitch, **kwargs)
 
     def Combo(**kwargs):
         kwargs.setdefault('fontsize', 15)
-        return _widget(_NativeCombo, **kwargs)
+        combo = _widget(_NativeCombo, **kwargs)
+        if hasattr(combo, 'children'):
+            # Keep the native selection, search, wheel and popup. Make the
+            # drop arrow easy to locate without covering the selected value.
+            Fill(parent=combo,idx=0,align=C.TOALL,color=(.2,.45,.54,.09),state=C.UI_DISABLED)
+            Fill(parent=combo,idx=0,align=C.CENTERRIGHT,left=30,width=1,height=20,color=divider,state=C.UI_DISABLED)
+            Fill(parent=combo,idx=0,align=C.CENTERRIGHT,left=1,width=28,height=28,color=(.18,.59,.62,.14),state=C.UI_DISABLED)
+        return combo
 
     def SingleLineEditText(**kwargs):
         kwargs.setdefault('fontsize', 15)
@@ -100,13 +269,14 @@ def _am_build_window_class():
 
     def EveLabelSmall(**kwargs):
         kwargs.setdefault('fontsize', 15)
+        kwargs.setdefault('color', (.69,.79,.85,1))
         return _widget(_NativeLabel, **kwargs)
 
     def Section(parent, text, **kwargs):
-        bar = Container(parent=parent, align=C.TOTOP, height=36, padTop=6, padBottom=5)
-        Fill(bgParent=bar, align=C.TOTOP, height=1, color=(0.75, 0.82, 0.85, 0.25), state=C.UI_DISABLED)
-        return EveLabelMedium(parent=bar, align=C.CENTERLEFT, left=4, text=text,
-                              color=(0.86, 0.91, 0.93, 1.0), state=C.UI_DISABLED)
+        bar = Container(parent=parent, align=C.TOTOP, height=38, padTop=6)
+        Fill(parent=bar, align=C.TOTOP, height=1, color=divider, state=C.UI_DISABLED)
+        return _NativeLabel(parent=bar, align=C.CENTERLEFT, left=3, text=unicode(_am_tr(text)).upper(),
+                            fontsize=14, bold=True, color=teal, state=C.UI_DISABLED)
 
     def stop_motion(widget):
         try:
@@ -209,7 +379,7 @@ def _am_build_window_class():
                 self.hintLabel = EveLabelSmall(parent=self.rows, align=C.TOTOP, autoFitToText=True,
                     padding=(12, 18, 12, 12), text=noContentHint, color=(0.57, 0.64, 0.68, 1))
                 return
-            columns = 1 if self.active else 2
+            columns = 1 if self.active or getattr(self.window, '_orbitCommand', False) else 2
             for offset in range(0, len(self.entries), columns):
                 if self.active and self.entries[offset].oreKey in self.records:
                     node = self.entries[offset]
@@ -228,8 +398,8 @@ def _am_build_window_class():
                 if self.active:
                     row.SetOrder(offset)
                 for index, node in enumerate(self.entries[offset:offset + columns]):
-                    tile = Container(parent=row, align=C.TOALL if self.active or index else C.TOLEFT_PROP,
-                        width=0 if self.active or index else 0.5, padRight=8 if not self.active and index == 0 else 0,
+                    tile = Container(parent=row, align=C.TOALL if columns == 1 or index else C.TOLEFT_PROP,
+                        width=0 if columns == 1 or index else 0.5, padRight=8 if columns > 1 and index == 0 else 0,
                         state=C.UI_NORMAL, hint=node.label, clipChildren=True)
                     chosen = node.oreKey in self.window._selected
                     color = ((0.15, 0.23, 0.27, 0.95) if node.oreKey in picked else (0.07, 0.11, 0.13, 0.8)) if self.active else (
@@ -286,7 +456,7 @@ def _am_build_window_class():
         def __init__(self, window, parent):
             self.window, self.parent, self.tabs, self.buttons = window, parent, [], []
             self.labels, self.backgrounds = [], []
-            self.order = [12, 9, 0, 1, 2, 3, 6, 8, 5, 10, 11, 4, 7]
+            self.order = [12, 9, 0, 1, 2, 3, 6, 8, 5, 10, 11, 4, 7, 13]
             self._layoutToken = None
             self.parent._OnSizeChange_NoBlock = self.Layout
 
@@ -304,6 +474,8 @@ def _am_build_window_class():
                 row = Container(parent=self.parent, align=C.TOPLEFT, height=38,
                                 state=C.UI_HIDDEN, hint=label)
                 row.OnClick = self.SelectCallback(index)
+                Frame(bgParent=row,align=C.TOALL,texturePath='res:/UI/Texture/Shared/DarkStyle/panel2Corner_Stroke.png',
+                      cornerSize=8,color=(.35,.55,.64,.68),state=C.UI_DISABLED)
                 background = Fill(bgParent=row, color=(0.12, 0.19, 0.22, 0.0), state=C.UI_DISABLED)
                 marker = Fill(parent=row, align=C.TOBOTTOM, height=1,
                               color=(0.57, 0.78, 0.82, 0.0), state=C.UI_DISABLED)
@@ -328,30 +500,22 @@ def _am_build_window_class():
         def Layout(self, width=None, height=None):
             if not self.buttons or not hasattr(self, 'marker'):
                 return
-            if not width:
-                try:
-                    width = self.parent.GetAbsoluteSize()[0]
-                except Exception:
-                    width = getattr(self.window, 'width', self.window.default_width) - 40
-            width = max(300, int(width) - 16)
             allowed = self.window.JobPages()
-            token = (width, tuple(sorted(allowed)))
+            token = tuple(sorted(allowed))
             if token == self._layoutToken:
                 return
             self._layoutToken = token
-            left, top = 8, 0
+            top = 6
             for index in self.order:
-                row, unused = self.buttons[index]
                 if index not in allowed:
                     continue
-                labelWidth = getattr(self.labels[index], 'textwidth', 0)
-                rowWidth = max(64, int(labelWidth) + 24 if labelWidth else button_width(self.tabs[index][0], 64) - 8)
-                rowWidth = min(rowWidth, width - 16)
-                if left > 8 and left + rowWidth > width:
-                    left, top = 8, top + 38
-                row.left, row.top, row.width = left, top, rowWidth
-                left += rowWidth + 4
-            self.parent.height = top + 40
+                row, unused = self.buttons[index]
+                row.left, row.top, row.width = 8, top, 171
+                self.labels[index].maxLines = 1
+                self.labels[index].left = 10
+                self.labels[index].fontsize = 14 if len(self.tabs[index][0]) > 16 else 16
+                top += 43
+            self.parent.height = top + 6
             if hasattr(self, 'index'):
                 self.MoveMarker(False)
 
@@ -392,8 +556,12 @@ def _am_build_window_class():
                 fade(panel, 0.3, 1.0)
                 morph(panel, 'top', 12, 0, duration=0.26)
             self.window._page = self.tabs[index][3]
+            self.window.OrbitState()
             if hasattr(self.window, 'pageBreadcrumb'):
                 self.window.pageBreadcrumb.text = 'AutoMining / ' + self.tabs[index][0]
+            if self.window._page == 'lyra':
+                self.window.LyraPanel()
+                return
             if self.window._page == 'statistics':
                 _am_uthread.new(self.window.StatisticsWork)
             elif self.window._page == 'filter':
@@ -402,10 +570,10 @@ def _am_build_window_class():
                 _am_uthread.new(self.window.Refresh)
 
     class AutoMiningWindow(Window):
-        default_windowID = 'EveJSAutoMiningSettings'
+        default_windowID = 'EveJSAutoMiningOrbitSettings'
         default_caption = 'AutoMining'
-        default_width = 1200
-        default_height = 820
+        default_width = 1400
+        default_height = 940
         default_minSize = (1040, 740)
         default_isStackable = False
         default_scope = C.SCOPE_INGAME
@@ -415,6 +583,7 @@ def _am_build_window_class():
             self._loading = True
             self._busy = False
             self._dirty = False
+            self._noticeWarning = False
             self._editSerial = 0
             self._revision = None
             self._catalog = {}
@@ -435,6 +604,7 @@ def _am_build_window_class():
             self._fuelStationResult = None
             self._fuelStationRows = []
             self._fuelDestinationSerial = 0
+            self._fuelReadSerial = 0
             self._transportStationID = 0
             self._transportStationResult = None
             self._transportStationRows = []
@@ -465,43 +635,47 @@ def _am_build_window_class():
             self._intervalDraft = {'core': {}, 'compressor': {}, 'burst': {}}
             Window.ApplyAttributes(self, attributes)
             self.SetCaption(_am_tr('AutoMining'))
-            main = self.content
-            Fill(bgParent=main, color=(0.025, 0.035, 0.04, 0.88), state=C.UI_DISABLED)
-            navigation = Container(parent=main, align=C.TOTOP, height=40, padBottom=8)
-            Fill(bgParent=navigation, align=C.TOBOTTOM, height=1, color=(0.75, 0.82, 0.85, 0.14), state=C.UI_DISABLED)
-            self.tabs = Navigation(self, navigation)
-            self.statusLabel = EveLabelMedium(parent=main, align=C.TOTOP, autoFitToText=True,
-                padding=(18, 3, 18, 8), text='Connecting to AutoMining...')
-            actionRow = Container(parent=main, align=C.TOTOP, height=34)
+            main = self.OrbitShell()
+            self._lyraBody = Fill(bgParent=main, color=(.032,.055,.075,.985), state=C.UI_DISABLED)
+            toolbar = Container(parent=main, align=C.TOTOP, height=56)
+            Fill(bgParent=toolbar, color=(.052,.09,.115,1), state=C.UI_DISABLED)
+            for i, caption, index in [(0, 'Jobs', 9), (1, 'Statistics', 7)]:
+                shortcut = Container(parent=toolbar, align=C.TOPLEFT, left=8+i*100, top=0, width=100, height=56, state=C.UI_NORMAL)
+                shortcut.OnClick = (lambda ix: lambda *a: self.tabs.SelectByIdx(ix))(index)
+                EveLabelMedium(parent=shortcut, align=C.CENTER, text=caption, bold=True, state=C.UI_DISABLED)
+                Fill(parent=shortcut, align=C.TOBOTTOM, height=2, color=(.44,.77,.98,.72), state=C.UI_DISABLED)
+            self._orbitState = EveLabelMedium(parent=toolbar, align=C.CENTERLEFT, left=221, text='', fontsize=15, bold=True, state=C.UI_DISABLED)
+            self._orbitSwitch = EveLabelMedium(parent=toolbar, align=C.CENTERLEFT, left=375, text='', color=(.54,.83,1,1), state=C.UI_HIDDEN)
+            self._orbitSwitch.OnClick = self.OrbitReturn
+            stopWidth = button_width('Stop', 92)
             startWidth = button_width('Start / Resume')
-            stopWidth = button_width('Stop')
-            Button(parent=actionRow, align=C.TOPRIGHT, left=stopWidth + 26, width=startWidth, label='Start / Resume', func=self.Start)
-            Button(parent=actionRow, align=C.TOPRIGHT, left=18,
-                   width=stopWidth, label='Stop', func=self.Stop)
-            self.stopFleetButton = Button(parent=actionRow, align=C.TOPRIGHT,
-                left=startWidth + stopWidth + 34, width=button_width('Stop fleet AutoMining'), label='Stop fleet AutoMining',
-                state=C.UI_HIDDEN, func=self.StopFleet)
-            EveLabelSmall(parent=actionRow, align=C.CENTERLEFT, left=18,
-                          text='On / Off is saved per character', color=(0.58, 0.65, 0.68, 1))
-            shared = main
-            searchRow = Container(parent=shared, align=C.TOTOP, height=46, padTop=8, padBottom=8)
-            self.pageBreadcrumb = EveLabelSmall(parent=searchRow, align=C.CENTERLEFT, left=18,
-                text='AutoMining', color=(0.65, 0.75, 0.79, 1))
-            self.settingSearch = SingleLineEditText(parent=searchRow, align=C.TOPRIGHT, left=18, width=260, height=30,
+            Button(parent=toolbar, align=C.TOPRIGHT, left=stopWidth+24, top=8, width=startWidth, label='Start / Resume', func=self.Start)
+            Button(parent=toolbar, align=C.TOPRIGHT, left=14, top=8, width=stopWidth, label='Stop', func=self.Stop)
+            self.settingSearch = SingleLineEditText(parent=toolbar, align=C.TOPRIGHT, left=stopWidth+startWidth+40, top=12, width=192, height=31,
                 hint='Find a setting...', hintText='Find a setting...', OnChange=self.FindSetting)
-            self.settingResults = Scroll(parent=shared, align=C.TOTOP, height=90, state=C.UI_HIDDEN, multiSelect=False)
-            footer = ContainerAutoSize(parent=shared, align=C.TOBOTTOM, alignMode=C.TOTOP, padTop=8, padBottom=8)
-            Fill(bgParent=footer, align=C.TOTOP, height=1, color=(0.75, 0.82, 0.85, 0.14), state=C.UI_DISABLED)
-            self.notice = EveLabelSmall(parent=footer, align=C.TOTOP, autoFitToText=True, maxLines=3, padding=(18, 4, 18, 8),
+            self.settingResults = Scroll(parent=main, align=C.TOTOP, height=90, state=C.UI_HIDDEN, multiSelect=False)
+            self.OrbitHeader(main)
+            footer = Container(parent=main, align=C.TOBOTTOM, height=60)
+            Fill(bgParent=footer, color=(.036,.067,.092,1), state=C.UI_DISABLED)
+            Fill(parent=footer,align=C.TOTOP,height=1,color=divider,state=C.UI_DISABLED)
+            applyWidth = button_width('Apply settings')
+            reloadWidth = button_width('Reload', 115)
+            Button(parent=footer, align=C.TOPRIGHT, top=10, left=14, label='Apply settings', width=applyWidth, func=self.Apply)
+            Button(parent=footer, align=C.TOPRIGHT, top=10, left=applyWidth+23, label='Reload', width=reloadWidth, func=self.Reload)
+            self._orbitSaved = EveLabelMedium(parent=footer, align=C.CENTERLEFT, left=15, text='', state=C.UI_DISABLED)
+            self.notice = EveLabelSmall(parent=footer, align=C.TOTOP, autoFitToText=True, maxLines=2, padding=(42, 11, applyWidth+reloadWidth+38, 0),
                                         text='Apply saves changes in all tabs. Switching tabs keeps unsaved changes.',
                                         hint='Apply saves changes in all tabs. Switching tabs keeps unsaved changes.')
-            buttons = Container(parent=footer, align=C.TOTOP, height=34)
-            applyWidth = button_width('Apply settings')
-            Button(parent=buttons, align=C.TOPRIGHT, left=18, label='Apply settings', width=applyWidth, func=self.Apply)
-            Button(parent=buttons, align=C.TOPRIGHT, left=applyWidth + 26,
-                   label='Reload', width=button_width('Reload'), func=self.Reload)
-            body = Container(parent=shared, align=C.TOALL, padding=(28, 10, 28, 12))
-            panels = Container(parent=body, align=C.TOALL)
+            self.stopFleetButton = Button(parent=main, align=C.TOBOTTOM, height=32,
+                label='Stop fleet AutoMining', state=C.UI_HIDDEN, func=self.StopFleet)
+            body = Container(parent=main, align=C.TOALL)
+            self._rail = Container(parent=body, align=C.TOLEFT, width=195, state=C.UI_HIDDEN)
+            Fill(bgParent=self._rail, color=(.033,.064,.087,1), state=C.UI_DISABLED)
+            Fill(parent=self._rail,align=C.TORIGHT,width=1,color=divider,state=C.UI_DISABLED)
+            navScroll = ScrollContainer(parent=self._rail, align=C.TOALL)
+            navigation = Container(parent=navScroll, align=C.TOTOP, height=42)
+            self.tabs = Navigation(self, navigation)
+            panels = Container(parent=body, align=C.TOALL, padding=(19, 12, 19, 8))
             self.searchHighlight = EveLabelSmall(parent=panels, align=C.TOTOP, height=0, text='', color=(0.61, 0.81, 0.86, 1))
             panels = Container(parent=panels, align=C.TOALL)
             miningTab = ScrollContainer(parent=panels, align=C.TOALL)
@@ -524,30 +698,16 @@ def _am_build_window_class():
             pveTab = ScrollContainer(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             fleetTab = ScrollContainer(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             commandTab = Container(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
+            self._lyraPanel = ScrollContainer(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             main = miningPanel
-            Section(parent=returnPanel, text='Ore handling')
+            returnPanel, transfer = self.Columns(returnTab, 355)
+            Section(parent=returnPanel, text='When the ore hold fills')
             self.oreModeEdit = Combo(parent=returnPanel, align=C.TOTOP,
                 options=[('Leave aboard', 'leave'), ('Jettison ore', 'jettison'), ('Unload and return to mining', 'unload'), ('Request fleet pickup', 'pickup'), ("Put into booster's fleet hangar", 'fleetHangar')], select='leave', callback=self.Changed)
-            self.fleetHangarHint = EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                state=C.UI_HIDDEN, text='Requires Receive fleet ore, the same fleet, hangar access and 2500 m range. The booster chooses which ore to accept.')
-            self.mineFleetOreStatus = EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True,
-                padBottom=8, state=C.UI_HIDDEN, text='')
-            self.pickupStyle = Combo(parent=returnPanel, align=C.TOTOP, options=[('Jettison a bin and let the hauler approach', 'binFirst'), ('Keep ore aboard until the hauler arrives', 'onArrival')], select='binFirst', callback=self.Changed)
-            self.jettisonAbandon = Checkbox(parent=returnPanel, align=C.TOTOP, height=32,
-                text='Abandon jetcan', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Abandoning opens the can to other pilots and compatible NPC collectors.')
-            Button(parent=returnPanel, align=C.TOTOP, height=30, label='Jettison now', func=self.JettisonNow)
-            EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=12,
-                text='Jettison now uses saved settings. Apply changes first.')
-            self.requestPickupButton = Button(parent=returnPanel, align=C.TOTOP, height=30,
-                label='Request pickup now', state=C.UI_DISABLED, func=self.RequestPickup)
-            self.requestPickupHint = EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Select Fleet pickup and apply settings before requesting pickup.')
-            self.stackOreHold = Checkbox(parent=returnPanel, align=C.TOTOP, height=32,
-                text='Auto-stack ore hold', checked=True, callback=self.Changed)
-            self.stackFleetHangar = Checkbox(parent=returnPanel, align=C.TOTOP, height=32,
-                text='Auto-stack fleet hangar', checked=True, callback=self.Changed)
+            self.boostUnloadToggle = Checkbox(parent=returnPanel, align=C.TOTOP, rowHeight=50,
+                text='Unload at station and return', checked=False, callback=self.Changed)
+            self.boostUnloadHint = EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True,
+                text='Ore hold only. The ship waits for the core cycle to finish.', padBottom=8)
             self.oreThresholdTitle = EveLabelMedium(parent=returnPanel, align=C.TOTOP, autoFitToText=True, text='Ore hold trigger')
             self.oreThresholdRow = Container(parent=returnPanel, align=C.TOTOP, height=34)
             self.haulThresholdEdit = SingleLineEditInteger(parent=self.oreThresholdRow, align=C.TOPLEFT, width=70,
@@ -555,106 +715,122 @@ def _am_build_window_class():
             EveLabelSmall(parent=self.oreThresholdRow, align=C.CENTERLEFT, left=80, text='% full (default 95)')
             self.oreThresholdHelp = EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
                           text='At the trigger, follow the selected ore handling mode.')
-            Button(parent=returnPanel, align=C.TOTOP, label='Choose station and storage', func=self.OpenDestination)
-            Section(parent=defensePanel, text='Retreat and mining unload destination')
-            EveLabelMedium(parent=defensePanel, align=C.TOTOP, height=24, text='Destination station')
-            searchRow = Container(parent=defensePanel, align=C.TOTOP, height=34)
+            self._miningActions = actions = ContainerAutoSize(parent=returnPanel, align=C.TOTOP, alignMode=C.TOTOP)
+            self.fleetHangarHint = EveLabelSmall(parent=actions, align=C.TOTOP, autoFitToText=True, padBottom=8,
+                state=C.UI_HIDDEN, text='Requires Receive fleet ore, the same fleet, hangar access and 2500 m range. The booster chooses which ore to accept.')
+            self.mineFleetOreStatus = EveLabelSmall(parent=actions, align=C.TOTOP, autoFitToText=True,
+                padBottom=8, state=C.UI_HIDDEN, text='')
+            self.pickupStyle = Combo(parent=actions, align=C.TOTOP, options=[('Jettison a bin and let the hauler approach', 'binFirst'), ('Keep ore aboard until the hauler arrives', 'onArrival')], select='binFirst', callback=self.Changed)
+            self.jettisonAbandon = Checkbox(parent=actions, align=C.TOTOP, height=32,
+                text='Abandon jetcan', checked=False, callback=self.Changed)
+            self.jettisonAbandon.hint = _am_tr('Abandoning opens the can to other pilots and compatible NPC collectors.')
+            Button(parent=actions, align=C.TOTOP, height=30, label='Jettison now', func=self.JettisonNow)
+            EveLabelSmall(parent=actions, align=C.TOTOP, autoFitToText=True, padBottom=12,
+                text='Jettison now uses saved settings. Apply changes first.')
+            self.requestPickupButton = Button(parent=actions, align=C.TOTOP, height=30,
+                label='Request pickup now', state=C.UI_DISABLED, func=self.RequestPickup)
+            self.requestPickupHint = EveLabelSmall(parent=actions, align=C.TOTOP, autoFitToText=True, padBottom=8,
+                text='Select Fleet pickup and apply settings before requesting pickup.')
+            Section(parent=returnPanel, text='Stacking')
+            self.stackOreHold = Checkbox(parent=returnPanel, align=C.TOTOP, height=32,
+                text='Auto-stack ore hold', checked=True, callback=self.Changed)
+            self.stackFleetHangar = Checkbox(parent=returnPanel, align=C.TOTOP, height=32,
+                text='Auto-stack fleet hangar', checked=True, callback=self.Changed)
+            self._returnColumn = transfer
+            self._defenseColumn, retreat = self.Columns(defenseTab, 345)
+            self._retreatLink = ContainerAutoSize(parent=self._defenseColumn, align=C.TOTOP, alignMode=C.TOTOP)
+            Section(parent=self._retreatLink, text='Destination station')
+            self._retreatSummary = EveLabelSmall(parent=self._retreatLink, align=C.TOTOP, autoFitToText=True, padBottom=6, text='')
+            Button(parent=self._retreatLink, align=C.TOTOP, label='Choose station and storage', func=self.OpenDestination)
+            self._destinationEditor = destination = ContainerAutoSize(parent=transfer, align=C.TOTOP, alignMode=C.TOTOP)
+            Section(parent=destination, text='Destination station')
+            searchRow = Container(parent=destination, align=C.TOTOP, height=34)
             findWidth = button_width('Find')
             Button(parent=searchRow, align=C.TOPRIGHT, width=findWidth, label='Find', func=self.FindStations)
             self.stationEdit = SingleLineEditText(parent=searchRow, align=C.TOTOP, padRight=findWidth + 10, height=28,
                                                   hint='Paste a station name; search covers all regions', OnChange=self.StationChanged, OnReturn=self.FindStations)
-            stationActions = Container(parent=defensePanel, align=C.TOTOP, height=38, padTop=6)
+            stationActions = Container(parent=destination, align=C.TOTOP, height=38, padTop=6)
             Button(parent=stationActions, align=C.TOPLEFT, width=button_width('Use current station'),
                    label='Use current station', func=self.UseCurrentStation)
-            self.stationDetails = EveLabelSmall(parent=defensePanel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='No station selected.')
-            self.stationResults = Scroll(parent=defensePanel, align=C.TOTOP, height=120, multiSelect=False)
+            self.stationDetails = EveLabelSmall(parent=destination, align=C.TOTOP, autoFitToText=True, padBottom=8, text='No station selected.')
+            self.stationResults = Scroll(parent=destination, align=C.TOTOP, height=120, multiSelect=False)
+            self.stationResults.state = C.UI_HIDDEN
             self.stationResults.Load(contentList=[], noContentHint=_am_tr('Find a station, then select the matching result.'))
-            EveLabelMedium(parent=defensePanel, align=C.TOTOP, height=28, padTop=10, text='Unload into')
-            self.storageEdit = Combo(parent=defensePanel, align=C.TOTOP, options=[('Select a station first', '')], select='', callback=self.Changed)
-            storageRow = Container(parent=defensePanel, align=C.TOTOP, height=40, padTop=8)
+            self.storageEdit = Combo(parent=Field(destination, 'Unload into'), align=C.TOTOP, options=[('Select a station first', '')], select='', callback=self.Changed)
+            storageRow = Container(parent=destination, align=C.TOTOP, height=40, padTop=8)
             Button(parent=storageRow, align=C.TOPLEFT, label='Refresh storage', func=self.RefreshStorages)
-            EveLabelSmall(parent=defensePanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
+            EveLabelSmall(parent=destination, align=C.TOTOP, autoFitToText=True, padBottom=14,
                           text='Personal hangar, your containers, or accessible corporation divisions.\nIf unloading fails, the ship stays docked.')
-            self.holdLabel = EveLabelMedium(parent=defensePanel, align=C.TOTOP, height=28, text='Ore hold: waiting for ship data')
-            self.returnStatus = EveLabelMedium(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Automatic hauling is off.')
-            EveLabelSmall(parent=returnPanel, align=C.TOTOP, autoFitToText=True, padBottom=12,
+            self.holdLabel = EveLabelMedium(parent=destination, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Ore hold: waiting for ship data')
+            self.returnStatus = EveLabelMedium(parent=transfer, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Automatic hauling is off.')
+            EveLabelSmall(parent=transfer, align=C.TOTOP, autoFitToText=True, padBottom=12,
                           text='Autopilot follows your route settings. Manual travel cancels the trip.')
-            cancelRow = Container(parent=returnPanel, align=C.TOTOP, height=34)
+            cancelRow = Container(parent=transfer, align=C.TOTOP, height=34)
             self.cancelReturn = Button(parent=cancelRow, align=C.TOPLEFT, label='Cancel return', func=self.CancelReturn)
             self._toggles = {}
             Section(parent=miningDronesPanel, text='Automatic mining drone orders')
             self._toggles['mineDrones'] = Checkbox(parent=miningDronesPanel, align=C.TOTOP, height=32,
                 text='Make launched mining drones mine automatically', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=miningDronesPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
-                text='Uses the Mining Filter. An empty filter allows all ore.\nOnly drones launched by AutoMining receive mining orders.')
-            EveLabelMedium(parent=miningDronesPanel, align=C.TOTOP, height=26, text='Drone target priority')
-            self.mineDroneOrderEdit = Combo(parent=miningDronesPanel, align=C.TOTOP,
+            self._toggles['mineDrones'].hint = _am_tr('Uses the Mining Filter. An empty filter allows all ore.\nOnly drones launched by AutoMining receive mining orders.')
+            self.mineDroneOrderEdit = Combo(parent=Field(miningDronesPanel, 'Drone target priority', wide=True), align=C.TOTOP,
                 options=[('Nearest first', 'nearest'), ('Furthest first', 'furthest'), ('Largest volume first', 'largest'), ('Smallest volume first', 'smallest')],
                 select='nearest', callback=self.Changed)
-            EveLabelSmall(parent=miningDronesPanel, align=C.TOTOP, autoFitToText=True, padBottom=12,
-                text='Filter order and highest grade first; this priority breaks ties.\nVolume means remaining cubic metres.')
-            EveLabelMedium(parent=miningDronesPanel, align=C.TOTOP, height=26, text='Drone targeting mode')
-            self.mineDroneModeEdit = Combo(parent=miningDronesPanel, align=C.TOTOP,
+            self.mineDroneOrderEdit.hint = _am_tr('Filter order and highest grade first; this priority breaks ties.\nVolume means remaining cubic metres.')
+            self.mineDroneModeEdit = Combo(parent=Field(miningDronesPanel, 'Drone targeting mode', wide=True), align=C.TOTOP,
                 options=[('Spread: separate asteroids when possible', 'spread'), ('Focus: same best asteroid', 'focus')],
                 select='spread', callback=self.Changed)
-            EveLabelSmall(parent=miningDronesPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
-                text='Mining orders are optional. Drone launch is configured in Drones.')
+            self.mineDroneModeEdit.hint = _am_tr('Mining orders are optional. Drone launch is configured in Drones.')
             self.mineDroneStatus = EveLabelMedium(parent=miningDronesPanel, align=C.TOTOP, autoFitToText=True,
                 text='Automatic mining orders are off.')
+            dronesPanel, responsePanel = self.Columns(dronesTab, 330)
             self._droneArrivalPanel = ContainerAutoSize(parent=dronesPanel, align=C.TOTOP)
             self._pveDronePanel = ContainerAutoSize(parent=dronesPanel, align=C.TOTOP)
             Section(parent=self._droneArrivalPanel, text='At the mining site')
             self._toggles['launchDrones'] = Checkbox(parent=self._droneArrivalPanel, align=C.TOTOP, height=32,
                 text='Launch drones on arrival', checked=False, callback=self.Changed,
                 hint='Launch the selected group on arrival at a mining location while AutoMining is on, or when you click Start / Resume there.')
-            EveLabelSmall(parent=self._droneArrivalPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
-                text='Refresh checks your drones in this ship\'s bay and under its control. If a saved group has no matches, close EVE and use Launcher Settings > Recover drone groups. Reopen EVE and refresh groups. If recovery cannot verify membership, regroup your drones in EVE.')
-            EveLabelMedium(parent=self._droneArrivalPanel, align=C.TOTOP, height=26, text='Drone group to launch')
-            self.droneGroupEdit = Combo(parent=self._droneArrivalPanel, align=C.TOTOP, options=[('Choose a drone group', '')], select='', callback=self.Changed)
+            self._droneArrivalPanel.hint = _am_tr('Refresh checks your drones in this ship\'s bay and under its control. If a saved group has no matches, close EVE and use Launcher Settings > Recover drone groups. Reopen EVE and refresh groups. If recovery cannot verify membership, regroup your drones in EVE.')
+            self.droneGroupEdit = Combo(parent=Field(self._droneArrivalPanel, 'Drone group to launch'), align=C.TOTOP, options=[('Choose a drone group', '')], select='', callback=self.Changed)
             droneButtons = Container(parent=self._droneArrivalPanel, align=C.TOTOP, height=42, padTop=8)
-            Button(parent=droneButtons, align=C.TOPLEFT, label='Refresh groups', func=self.RefreshDroneGroups)
+            Button(parent=droneButtons, align=C.TOPLEFT, width=button_width("Refresh groups"), label='Refresh groups', hint=self._droneArrivalPanel.hint, func=self.RefreshDroneGroups)
             Section(parent=dronesPanel, text='Before travel')
             self._toggles['recallDrones'] = Checkbox(parent=dronesPanel, align=C.TOTOP, height=32,
                 text='Recall drones before warp / dock', checked=True, callback=self.Changed,
                 hint='Wait for controlled drones to reach the bay before manual warp/dock or hauling departure. Works while mining is off. Stop cancels a pending departure.')
-            EveLabelSmall(parent=dronesPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
-                text='Wait for mining and combat drones to reach the bay, then continue travel.\nFleet warp waits for the members too.')
+            self._toggles['recallDrones'].hint = _am_tr('Wait for mining and combat drones to reach the bay, then continue travel.\nFleet warp waits for the members too.')
             self.droneStatus = EveLabelMedium(parent=self._droneArrivalPanel, align=C.TOTOP, autoFitToText=True, text='Automatic launch is off.')
-            self._droneRatPanel = ContainerAutoSize(parent=dronesPanel, align=C.TOTOP)
+            self._droneRatPanel = ContainerAutoSize(parent=responsePanel, align=C.TOTOP)
             Section(parent=self._droneRatPanel, text='Rat response')
             self._toggles['ratDefenseEnabled'] = Checkbox(parent=self._droneRatPanel, align=C.TOTOP, height=32,
                 text='Rats detected: switch to fighter drones', checked=False, callback=self.Changed,
                 hint='Recall the selected mining group, launch the selected fighter group, then restore miners after rats leave the grid.')
-            EveLabelSmall(parent=self._droneRatPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='The selected fighter group returns afterward, unless it is your standard arrival group.')
-            EveLabelMedium(parent=self._droneRatPanel, align=C.TOTOP, height=24, text='Mining group to recall / restore')
-            self.ratMiningGroupEdit = Combo(parent=self._droneRatPanel, align=C.TOTOP, options=[('Choose a mining group', '')], select='', callback=self.Changed)
-            EveLabelMedium(parent=self._droneRatPanel, align=C.TOTOP, height=24, text='Fighter group to launch')
-            self.ratFighterGroupEdit = Combo(parent=self._droneRatPanel, align=C.TOTOP, options=[('Choose a fighter group', '')], select='', callback=self.Changed)
+            self._toggles['ratDefenseEnabled'].hint = _am_tr('The selected fighter group returns afterward, unless it is your standard arrival group.')
+            self.ratMiningGroupEdit = Combo(parent=Field(self._droneRatPanel, 'Mining group to recall / restore'), align=C.TOTOP, options=[('Choose a mining group', '')], select='', callback=self.Changed)
+            self.ratFighterGroupEdit = Combo(parent=Field(self._droneRatPanel, 'Fighter group to launch'), align=C.TOTOP, options=[('Choose a fighter group', '')], select='', callback=self.Changed)
             self.ratStatus = EveLabelSmall(parent=self._droneRatPanel, align=C.TOTOP, autoFitToText=True, padTop=8, text='Rat response is off.')
+            defensePanel = retreat
             Section(parent=defensePanel, text='Emergency retreat')
             self._toggles['defenseEnabled'] = Checkbox(parent=defensePanel, align=C.TOTOP, height=34,
                 text='Retreat to station when ship health is low', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=defensePanel, align=C.TOTOP, autoFitToText=True, padBottom=16,
-                text='Uses the destination and storage selected in Ore handling. After unloading, AutoMining stays off.')
+            self._toggles['defenseEnabled'].hint = _am_tr('Emergency retreat uses this station and storage. AutoMining stays off after unloading.')
             self._toggles['defenseShieldEnabled'] = Checkbox(parent=defensePanel, align=C.TOTOP, height=34,
                 text='Watch shield', checked=True, callback=self.Changed)
-            EveLabelMedium(parent=defensePanel, align=C.TOTOP, autoFitToText=True, text='Shield at or below (%)')
-            shieldRow = Container(parent=defensePanel, align=C.TOTOP, height=34)
+            shieldRow = Field(defensePanel, 'Shield at or below (%)', small=True)
             self.defenseShieldEdit = SingleLineEditInteger(parent=shieldRow, align=C.TOPLEFT,
                 width=100, setvalue=30, minValue=1, maxValue=100, OnChange=self.Changed)
             EveLabelSmall(parent=defensePanel, align=C.TOTOP, autoFitToText=True, padBottom=16,
                 text='Shield retreat waits for drones while shield remains; it warps when shield is gone or armor takes damage.')
             self._toggles['defenseArmorEnabled'] = Checkbox(parent=defensePanel, align=C.TOTOP, height=34,
                 text='Watch armor', checked=False, callback=self.Changed)
-            EveLabelMedium(parent=defensePanel, align=C.TOTOP, autoFitToText=True, text='Armor at or below (%)')
-            armorRow = Container(parent=defensePanel, align=C.TOTOP, height=34)
+            armorRow = Field(defensePanel, 'Armor at or below (%)', small=True)
             self.defenseArmorEdit = SingleLineEditInteger(parent=armorRow, align=C.TOPLEFT,
                 width=100, setvalue=30, minValue=1, maxValue=100, OnChange=self.Changed)
             EveLabelSmall(parent=defensePanel, align=C.TOTOP, autoFitToText=True, padBottom=16,
                 text='Armor retreat orders drones home and warps immediately. Drones still outside may be left behind.')
             self.defenseStatus = EveLabelMedium(parent=defensePanel, align=C.TOTOP, autoFitToText=True,
                 text='Defense is off.')
+            boostersPanel, equipment, collection, fuel = self.Sections(boostersTab, ('Mining fleet boosts','Industrial Core','Fleet ore collection','Fuel restocking'))
+            self._boostSections = (boostersPanel, equipment, collection, fuel)
             Section(parent=boostersPanel, text='Mining fleet boosts')
             self._toggles['autoBoost'] = Checkbox(parent=boostersPanel, align=C.TOTOP, height=34,
                 text='Activate online mining command bursts', checked=False, callback=self.Changed,
@@ -662,35 +838,34 @@ def _am_build_window_class():
             self._toggles['inviteFleet'] = Checkbox(parent=boostersPanel, align=C.TOTOP, height=34,
                 text='Invite nearby AutoMining pilots to fleet', checked=False, callback=self.Changed,
                 hint='Invite and automatically accept AutoMining pilots on the same grid after undocking, before warping to the mining site.')
-            EveLabelSmall(parent=boostersPanel, align=C.TOTOP, autoFitToText=True, padBottom=14,
-                text='Configure fleet membership on the Fleet page. Mining boosts begin 5 seconds after arrival.')
+            self._toggles['autoBoost'].hint = _am_tr('Configure fleet membership on the Fleet page. Mining boosts begin 5 seconds after arrival.')
             self.boostStatus = EveLabelMedium(parent=boostersPanel, align=C.TOTOP, autoFitToText=True, text='Automatic mining boosts are off.')
-            EveLabelSmall(parent=boostersPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Activation interval follows successful starts; native cycle duration is the minimum.')
+            self._toggles['autoBoost'].hint += '\n' + _am_tr('Activation interval follows successful starts; native cycle duration is the minimum.')
             self.burstModules = ContainerAutoSize(parent=boostersPanel, align=C.TOTOP, minHeight=30)
-            Section(parent=main, text='Targeting')
-            for pairs in [(('lock', 'Lock targets automatically'), ('approach', 'Approach out-of-range ore'))]:
-                row = Container(parent=main, align=C.TOTOP, height=30)
-                for key, label in pairs:
-                    cell = Container(parent=row, align=C.TOLEFT_PROP, width=0.5)
-                    self._toggles[key] = Checkbox(parent=cell, text=label, checked=False, callback=self.Changed)
-            EveLabelMedium(parent=main, align=C.TOTOP, autoFitToText=True, text='Target priority')
-            self.orderEdit = Combo(parent=main, align=C.TOTOP, options=[('Nearest first', 'nearest'), ('Furthest first', 'furthest'), ('Largest volume first', 'largest'), ('Smallest volume first', 'smallest')], select='nearest', callback=self.Changed)
-            self.scopeLabel = EveLabelMedium(parent=main, align=C.TOTOP, autoFitToText=True, padBottom=6, text='')
-            self.priorityHint = EveLabelSmall(parent=main, align=C.TOTOP, autoFitToText=True, padBottom=8, text='')
-            Section(parent=main, text='Mining support')
-            row = Container(parent=main, align=C.TOTOP, height=30)
-            for key, label in [('survey', 'Automatic survey'), ('compress', 'Automatic compression')]:
-                cell = Container(parent=row, align=C.TOLEFT_PROP, width=0.5)
-                self._toggles[key] = Checkbox(parent=cell, text=label, checked=False, callback=self.Changed)
-            EveLabelMedium(parent=main, align=C.TOTOP, autoFitToText=True, text='Survey seconds')
-            timerRow = Container(parent=main, align=C.TOTOP, height=34)
+            # Keep the controls in two native columns. The list below stays in
+            # the same scroll area, including at minimum window size.
+            row = Container(parent=main, align=C.TOTOP, height=340)
+            targets = Container(parent=row, align=C.TOLEFT_PROP, width=.5, padRight=10)
+            support = Container(parent=row, align=C.TOALL, padLeft=10)
+            Section(parent=targets, text='Targeting')
+            Section(parent=support, text='Mining support')
+            for cell, key, caption in [(targets,'lock','Lock targets automatically'),(targets,'approach','Approach out-of-range ore'),
+                                       (support,'survey','Automatic survey'),(support,'compress','Automatic compression')]:
+                self._toggles[key] = Checkbox(parent=cell, align=C.TOTOP, height=39, text=caption, checked=False, callback=self.Changed)
+            self.orderEdit = Combo(parent=Field(targets, 'Target priority', hint='Target priority'), align=C.TOTOP, options=[('Nearest first', 'nearest'), ('Furthest first', 'furthest'), ('Largest volume first', 'largest'), ('Smallest volume first', 'smallest')], select='nearest', callback=self.Changed)
+            self.scopeLabel = EveLabelMedium(parent=targets, align=C.TOTOP, autoFitToText=True, padTop=14, padBottom=6, text='', color=(.53,.83,1,1))
+            self._targetRow = row
+            self.priorityHint = EveLabelSmall(parent=targets, align=C.TOTOP, state=C.UI_HIDDEN, text='')
+            timerRow = Field(support, 'Survey seconds', small=True, hint='Default 60 | Minimum 6')
             self.timerEdit = SingleLineEditInteger(parent=timerRow, align=C.TOPLEFT, width=100, setvalue=60, minValue=6, maxValue=86400, OnChange=self.Changed)
-            EveLabelSmall(parent=timerRow, align=C.CENTERLEFT, left=110, text='Default 60 | Minimum 6')
+            mineShortcuts = Container(parent=main, align=C.TOTOP, height=38, padTop=12)
+            for ix, shortcut in [(2, 'Mining Filter'), (6, 'Unloading'), (1, 'Mining drones')]:
+                slot = Container(parent=mineShortcuts, align=C.TOLEFT_PROP, width=1./3, padRight=6)
+                Button(parent=slot, align=C.TOTOP, height=35, label=shortcut, func=self.tabs.SelectCallback(ix))
             self.BuildOreFilter(filterPanel)
             self.boosterRole = Combo(parent=boostersPanel, align=C.TOTOP, options=[('Boosting', 'boosting'), ('Transport', 'transport')],
                 select='boosting', state=C.UI_HIDDEN, callback=self.BoosterRoleChanged)
-            self.BuildIndustrial(boostersPanel)
+            self.BuildIndustrial(equipment)
             self.BuildTransport(transportTab)
             self.BuildStatistics(statisticsTab)
             self.BuildJobs(jobsTab)
@@ -698,20 +873,319 @@ def _am_build_window_class():
             self.BuildFleet(fleetTab)
             self._toggles['actionNotifications'] = Checkbox(parent=jobsTab, align=C.TOTOP, height=32,
                 text='Show AutoMining action messages', checked=True, callback=self.Changed)
-            self.tabs.Startup([(_am_tr('Mining'), miningTab, None, 'mining'), (_am_tr('Mining drones'), miningDronesTab, None, 'miningdrones'), (_am_tr('Mining Filter'), filterPanel, None, 'filter'), (_am_tr('Drones'), dronesTab, None, 'drones'), (_am_tr('Defense'), defenseTab, None, 'defense'), (_am_tr('Boosters'), boostersTab, None, 'boosters'), (_am_tr('Ore handling'), returnTab, None, 'return'), (_am_tr('Statistics'), statisticsTab, None, 'statistics'), (_am_tr('Hauling'), transportTab, None, 'transport'), (_am_tr('Jobs'), jobsTab, None, 'jobs'), (_am_tr('PVE'), pveTab, None, 'pve'), (_am_tr('Fleet'), fleetTab, None, 'fleet'), (_am_tr('Fleet Command'), commandTab, None, 'fleetcommand')], groupID='AutoMiningTabs', autoselecttab=1)
+            self.UpdateOreModeHint()
+            self.tabs.Startup([(_am_tr('Mining'), miningTab, None, 'mining'), (_am_tr('Mining drones'), miningDronesTab, None, 'miningdrones'), (_am_tr('Mining Filter'), filterPanel, None, 'filter'), (_am_tr('Drones'), dronesTab, None, 'drones'), (_am_tr('Defense'), defenseTab, None, 'defense'), (_am_tr('Boosters'), boostersTab, None, 'boosters'), (_am_tr('Unloading'), returnTab, None, 'return'), (_am_tr('Statistics'), statisticsTab, None, 'statistics'), (_am_tr('Hauling'), transportTab, None, 'transport'), (_am_tr('Jobs'), jobsTab, None, 'jobs'), (_am_tr('PVE'), pveTab, None, 'pve'), (_am_tr('Fleet'), fleetTab, None, 'fleet'), (_am_tr('Fleet Command'), commandTab, None, 'fleetcommand'), ('Lyra', self._lyraPanel, None, 'lyra')], groupID='AutoMiningTabs', autoselecttab=1)
             self.ConfigureJobNavigation()
             self._toggles['inviteFleet'].state = C.UI_HIDDEN
             self.BuildSettingIndex()
+            self.content._OnSizeChange_NoBlock = self.OrbitState
             self._loading = False
             self.UpdatePriorityHint()
             _am_uthread.new(self.Refresh, True)
             _am_uthread.new(self.Poll)
             self.RefreshDroneGroups()
+            _am_uthread.new(self.OrbitReveal)
+
+        def OrbitShell(self):
+            import time
+            self._orbitStart = time.time()
+            self._orbitWaitMs = None
+            self._orbitFrozen = False
+            self._orbitHasReply = False
+            self._orbitCover = Container(parent=self.content, align=C.TOALL, state=C.UI_NORMAL)
+            Fill(bgParent=self._orbitCover, color=(.035,.064,.09,1), state=C.UI_DISABLED)
+            inset = Container(parent=self._orbitCover, align=C.CENTER, width=440, height=80, state=C.UI_DISABLED)
+            Fill(parent=inset, align=C.TOTOP, height=2, color=(.4,.78,.98,.85), state=C.UI_DISABLED)
+            EveLabelMedium(parent=inset, align=C.CENTER, text='Connecting to AutoMining...', fontsize=19, state=C.UI_DISABLED)
+            self._orbitBody = Container(parent=self.content, align=C.TOALL, opacity=.0, state=C.UI_DISABLED)
+            return self._orbitBody
+
+        def OrbitReady(self):
+            if self._orbitProblem:
+                return True
+            if not self._orbitHasReply:
+                return False
+            pending = self._orbitID in globals().get('_am_picture_work', set())
+            if pending or not self._orbitCommand and globals().get('_am_art_busy'):
+                return False
+            checks = []
+            if self._orbitAssets:
+                if self._lyraShow:
+                    checks.append(getattr(self._orbitPilot, 'texture', None))
+                if self._orbitAssets.get('sky') and not self._orbitCommand:
+                    checks.append(getattr(self._orbitSky, 'texture', None))
+                if self._orbitZ.state != C.UI_HIDDEN and self._orbitSleep and self._orbitAssets.get('zz'):
+                    checks.append(getattr(self._orbitZ, 'texture', None))
+            if not self._orbitCommand:
+                for art, stroke, tag in self._cardVisuals.values():
+                    checks.append(getattr(art, 'textureSecondary', None) or getattr(art, 'texture', None))
+                for sky in self._jobSkies.values():
+                    checks.append(sky.textureSecondary)
+            for pic in checks:
+                atlas = getattr(pic, 'atlasTexture', pic)
+                if atlas is None or getattr(atlas, 'isLoading', False) or not getattr(atlas, 'isGood', True):
+                    return False
+            return True
+
+        def OrbitReveal(self):
+            # Only observe local readiness while opening. Yield between checks.
+            # Never insert late pictures into an already visible window.
+            import time
+            try:
+                for attempt in range(200):
+                    _am_blue.pyos.synchro.SleepWallclock(24)
+                    if self.destroyed or session.charid != self._orbitCharacter:
+                        return
+                    if self.OrbitReady() or time.time() - self._orbitStart >= 4.8:
+                        break
+            finally:
+                if not self.destroyed and session.charid == self._orbitCharacter:
+                    self._orbitFrozen = True
+                    self._orbitBody.opacity = 1.0
+                    self._orbitBody.state = C.UI_NORMAL
+                    self._orbitCover.state = C.UI_HIDDEN
+                    self._orbitWaitMs = int((time.time()-self._orbitStart)*1000)
+
+        def LyraPanel(self):
+            if globals().get('_am_lyra_panel'):
+                try:
+                    _am_lyra_panel(self)
+                except Exception:
+                    self.SetNotice(_am_tr('Lyra is unavailable. Your job is unaffected.'))
+
+        def LyraSettings(self,*args):
+            if not self._orbitCommand:
+                self.tabs.SelectByIdx(13)
+            else:
+                _am_open_hud(None)
+                w=_am_window_class.GetIfOpen()
+                if w and w.ValidCharacter():w.tabs.SelectByIdx(13)
+
+        def LyraShortcut(self,*args):
+            pilot=globals().get('_am_lyra')
+            if not pilot or not pilot.handle.available:return []
+            prefs=pilot.handle.prefs
+            def toggle(key):
+                if pilot.handle.available:prefs.save(key,not prefs.read()[key])
+            p=prefs.read()
+            return [(name + '  /  ' + _am_tr('Show pop-ups' if p[k] else 'Hide pop-ups'),toggle,(k,))
+                    for k,name in (('muteBuyers','NPC Market Buyers'),('muteMining','AutoMining'))]
+
+        def LyraGlass(self,*args,**kw):
+            light=bool(getattr(self,'light_background_enabled',False))
+            self._lyraBody.opacity=.36 if light else .99 if self._orbitCommand else .985
+            self._lyraHead.opacity=.29 if light else 1.
+            self._orbitSky.opacity=(.29 if light else 1.) if self._orbitAssets.get('sky') and not self._orbitCommand else 0.
+
+        def Close(self,*args,**kw):
+            if getattr(self,'_lyraConnected',False):
+                self._lyraConnected=False
+                try:self.on_light_background_changed.disconnect(self.LyraGlass)
+                except Exception:pass
+            return Window.Close(self,*args,**kw)
+
+        def LyraSync(self,initial=False):
+            pilot=globals().get('_am_lyra')
+            if not pilot or not pilot.handle.available:return
+            try:p=pilot.handle.prefs.read()
+            except Exception:return
+            self._lyraShow=p['enabled'] and p['mining'] and p['menu']!='hidden'
+            self._lyraMotion=p['motion']
+            style=_lc_style(pilot,p['theme'])
+            group='opal' if style=='Neutral' else style.lower()
+            if group!=self._orbitID:
+                self._orbitID=group
+                self._orbitColor=_LC_COLOURS[style]
+                self._lyraLine.color=self._orbitName.color=self._orbitColor
+                self._lyraChanging=True
+                if not initial and globals().get('_am_load_orbit'):_am_load_orbit(self)
+            self._orbitName.text=('LYRA    /    ' if self._lyraShow else 'AUTOMINING    /    ')+self._orbitID.upper()
+            self._orbitToken=None
+            if not initial:
+                self.OrbitPose(self._orbitSleep)
+                if not self._orbitCommand:self.OrbitState()
+
+        def OrbitHeader(self, parent, command=False):
+            self._orbitCommand = command
+            self._orbitCharacter = getattr(session, 'charid', None)
+            race = getattr(session, 'raceID', None)
+            blood = getattr(session, 'bloodlineID', None)
+            self._orbitID = _am_origin(race, blood)
+            self._orbitColor = {'caldari':(.49,.79,1,1), 'minmatar':(1,.6,.36,1), 'amarr':(.97,.77,.42,1),
+                                'gallente':(.49,.82,.80,1), 'opal':(.79,.83,.94,1)}[self._orbitID]
+            self._orbitAssets = {}
+            self._orbitSleep, self._orbitShown, self._orbitWake = False, None, 0
+            self._orbitProblem = False
+            self._orbitToken = None
+            bar = self._orbitBar = Container(parent=parent, align=C.TOTOP, height=116, clipChildren=True)
+            self._lyraHead=Fill(bgParent=bar, color=(.045,.093,.137,1), state=C.UI_DISABLED)
+            self._orbitSky = Sprite(bgParent=bar, idx=0, align=C.TOALL, opacity=0., state=C.UI_DISABLED)
+            self._orbitPilot = Sprite(parent=bar, align=C.TOPLEFT, left=12, top=1, width=112, height=112, state=C.UI_HIDDEN)
+            self._orbitZ = Sprite(parent=bar, align=C.TOPLEFT, left=12, top=1, width=112, height=112, state=C.UI_HIDDEN)
+            self._orbitName = EveLabelSmall(parent=bar, align=C.TOPLEFT, left=140, top=10, fontsize=13, bold=True,
+                text='LYRA    /    '+self._orbitID.upper(), color=self._orbitColor, state=C.UI_DISABLED)
+            self._orbitTitle = EveLabelMedium(parent=bar, align=C.TOPLEFT, left=140, top=32, fontsize=25, bold=True,
+                text='', color=(.9,.95,.98,1), state=C.UI_DISABLED)
+            self.statusLabel = EveLabelMedium(parent=bar, align=C.TOTOP, padding=(140, 69, 22, 0), maxLines=2,
+                autoFitToText=True, text='Connecting to AutoMining...', color=(.76,.84,.9,1), state=C.UI_DISABLED)
+            self._lyraLine=Fill(parent=bar, align=C.TOBOTTOM, height=1, color=self._orbitColor, state=C.UI_DISABLED)
+            self._lyraMotion,self._lyraShow,self._lyraChanging=True,True,False
+            self._orbitPilot.OnClick=self.LyraSettings
+            self._orbitPilot.GetMenu=self.LyraShortcut
+            self._orbitPilot.hint='Lyra'
+            Button(parent=bar,align=C.TOPRIGHT,top=8,left=16,width=84,label=self._orbitPilot.hint,func=self.LyraSettings)
+            if globals().get('_am_lyra_ready'):_am_lyra_ready()
+            self.LyraSync(True)
+            if hasattr(self,'on_light_background_changed'):
+                self.on_light_background_changed.connect(self.LyraGlass)
+                self._lyraConnected=True
+            self.LyraGlass()
+            if globals().get('_am_load_orbit'):
+                _am_load_orbit(self)
+
+        def OrbitArt(self, pictures):
+            if getattr(self, 'destroyed', False) or self._orbitCharacter != getattr(session,'charid',None):
+                return
+            if self._orbitFrozen and not self._lyraChanging:return
+            if self._lyraChanging:
+                if len(pictures)<(4 if self._orbitID=='opal' else 9):return
+                self._lyraChanging=False
+                self._orbitShown=None
+                for layer in getattr(self,'_jobSkies',{}).values():layer.Close()
+                self._jobSkies={}
+            self._orbitAssets = dict(pictures)
+            self.LyraGlass()
+            if pictures.get('sky') and not self._orbitCommand:
+                self._orbitSky.texturePath = pictures['sky']
+                for job in getattr(self, '_jobSources', ()):
+                    self.LightJob(job)
+            self.OrbitPose(self._orbitSleep)
+
+        def OrbitPose(self, asleep):
+            if not hasattr(self, '_orbitAssets') or getattr(self, 'destroyed', False):
+                return
+            before = self._orbitSleep
+            self._orbitSleep = bool(asleep)
+            pictures = self._orbitAssets
+            pose = 'sleep' if asleep and pictures.get('sleep') else 'awake'
+            if not pictures.get(pose):
+                return
+            key = (pose, bool(pictures.get('zz')), self._orbitBar.height, self._lyraShow, self._lyraMotion)
+            if self._orbitShown == key:
+                return
+            self._orbitShown = key
+            self._orbitWake += 1
+            pilot, zed = self._orbitPilot, self._orbitZ
+            for piece in (pilot, zed):
+                stop_motion(piece)
+                piece.top, piece.opacity = 1, 1.
+                piece.width = piece.height = self._orbitBar.height - 4
+            zed.state = C.UI_HIDDEN
+            pilot.texturePath, pilot.state = pictures[pose], C.UI_NORMAL if self._lyraShow else C.UI_HIDDEN
+            if not self._lyraShow or not self._lyraMotion:return
+            if pose == 'sleep' and pictures.get('zz'):
+                zed.texturePath, zed.state = pictures['zz'], C.UI_DISABLED
+                try:
+                    from carbonui.uianimations import animations
+                    animations.MorphScalar(pilot, 'top', 1., 4., duration=3.6, loops=-1, curveType=C.ANIM_WAVE)
+                    animations.MorphScalar(zed, 'top', 5., -6., duration=3.6, loops=-1, curveType=C.ANIM_WAVE)
+                    animations.FadeTo(zed, startVal=.55, endVal=1., duration=3.6, loops=-1, curveType=C.ANIM_WAVE)
+                except Exception:
+                    stop_motion(pilot)
+                    stop_motion(zed)
+                    pilot.top, zed.top, zed.opacity = 1, 1, .85
+            elif before and not asleep and pictures.get('wake'):
+                pilot.texturePath = pictures['wake']
+                _am_uthread.new(self.OrbitSettle, self._orbitWake)
+
+        def OrbitSettle(self, serial):
+            _am_blue.pyos.synchro.SleepWallclock(550)
+            if not self.destroyed and self._orbitCharacter == getattr(session, 'charid', None) and serial == self._orbitWake and not self._orbitSleep:
+                self._orbitPilot.texturePath = self._orbitAssets['awake']
+
+        def OrbitState(self, *unused):
+            if getattr(self, 'destroyed', False) or not hasattr(self, '_orbitBar') or self._orbitCommand or not hasattr(self.tabs, 'index'):
+                return
+            data = self._lastResponse or {}
+            job = _am_tr({'hauling':'Hauling','mining':'Mining','boosting':'Boosting','pve':'PVE'}.get(self._job,'Mining'))
+            home = self._page == 'jobs'
+            title = _am_tr('Choose a job') if home else self.tabs.tabs[self.tabs.index][0]
+            bar = self._orbitBar
+            size = (158 if getattr(self, 'height', 820) >= 800 else 126) if home else 110
+            if size != bar.height:
+                bar.height = size
+            if hasattr(self, '_statsSplit'):
+                # Reserve the sessions pager even when it's temporarily hidden.
+                history = max(76, min(256, getattr(self, 'height', 940) - 684))
+                if self._statsSplit.height != history:
+                    self._statsSplit.height = self.statsRecent.height = history
+            token = (size, self._page, self._job, self._savedJob, self._jobChosen, self._dirty, self._enabled,
+                     bool(self._revision is not None), bool(self._toggles['approach'].GetValue()), self._orbitProblem, _am_idle(data), data.get('status'), self._canFleetCommand)
+            if token == self._orbitToken:
+                return
+            self._orbitToken = token
+            self._orbitTitle.text = title
+            self._orbitTitle.fontsize = 30 if home else 24
+            usable = getattr(self, 'height', 820) - 68 - size - 56 - 60 - 20 - 54
+            self._jobRow.height = max(260, min(486, usable - (24 if self._jobChosen else 0) - (32 if self._canFleetCommand else 0)))
+            gap = size + 23 if self._lyraShow else 20
+            self._orbitTitle.left = self._orbitName.left = gap
+            self._orbitName.top = 10 + (size - 110)//3
+            self._orbitTitle.top = self._orbitName.top + 20
+            self.statusLabel.padding = (gap, self._orbitTitle.top + (42 if home else 34), 300 if getattr(self, 'width', 1200) >= 1120 else 224, 0)
+            if data and not self._orbitProblem:
+                status = ('<b>%s</b> - ' % _am_tr('ON' if self._enabled else 'OFF')) + text(_am_status(data.get('status') or ''))
+                if not self._enabled and data.get('status') == 'AutoMining is off.':
+                    if self._dirty and self._job != self._savedJob:
+                        status = _am_tr('Saved job') + '   /   ' + _am_tr({'hauling':'Hauling','mining':'Mining','boosting':'Boosting','pve':'PVE'}[self._savedJob])
+                    elif home:
+                        status = _am_tr('Choose one job. Settings for other jobs stay saved. Start / Stop controls the selected job.')
+                    elif self._page == 'transport':
+                        status = _am_tr('Start registers an eligible, configured hauling ship for fleet pickups.')
+                    elif self._page == 'statistics':
+                        status = _am_tr('Start new run archives your current run. Other fleet pilots keep their runs.')
+                    elif self._page == 'mining':
+                        status = _am_tr('Search area: ') + _am_tr('whole current belt' if self._toggles['approach'].GetValue() else 'within mining range')
+                    else:
+                        status = _am_tr('On / Off is saved per character')
+                self.statusLabel.text = status
+                self.statusLabel.hint = status
+            self._rail.state = C.UI_HIDDEN if home else C.UI_NORMAL
+            self._orbitSwitch.state = C.UI_NORMAL if home and self._jobChosen else C.UI_HIDDEN
+            self._orbitSwitch.left = 301
+            self._orbitSwitch.text = job + u'  \u203a'
+            self._orbitState.text = _am_tr('ON' if self._enabled else 'OFF') + ('    /    ' + job if not home or not self._jobChosen else '')
+            if self._dirty and self._job != self._savedJob:
+                self._orbitState.text = _am_tr('Draft') + '    /    ' + job
+                self._orbitSwitch.state = C.UI_NORMAL if home and self._jobChosen else C.UI_HIDDEN
+                self._orbitSwitch.left = 310
+                if home:
+                    self._orbitState.text = _am_tr('Draft')
+                self._orbitState.hint = _am_tr('Saved job') + ' / ' + _am_tr({'hauling':'Hauling','mining':'Mining','boosting':'Boosting','pve':'PVE'}[self._savedJob])
+            else:
+                self._orbitState.hint = _am_tr('On / Off is saved per character')
+            self._orbitState.color = (.42,.91,.74,1) if self._enabled else (.69,.78,.83,1)
+            if self._dirty:
+                self._orbitState.color = (1,.78,.42,1)
+            self._orbitSaved.color = (1,.78,.42,1) if self._dirty or self._noticeWarning else (.41,.89,.73,1)
+            self._orbitSaved.text = u'\u25c6' if self._dirty else (u'!' if self._noticeWarning else u'\u2713')
+            for key, (flag, number, strip) in self._orbitFlags.items():
+                selected = key == self._job and (self._jobChosen or self._revision is not None)
+                flag.color = self._orbitColor if selected else (.045,.07,.09,.96)
+                number.color = (.04,.07,.10,1) if selected else (.85,.92,.97,1)
+                badge = _am_tr('Saved job') if key == self._savedJob else _am_tr('Draft')
+                number.text = number._amOrder + ('  /  ' + badge if selected else '')
+                number.parent.width = min(186, button_width(number.text, 155)) if selected else 45
+                strip.opacity = 1. if selected else .12
+            self.OrbitPose(_am_idle(data) and not self._orbitProblem and not self._dirty)
+
+        def OrbitReturn(self, *args):
+            self.tabs.SelectByIdx({'mining':0,'boosting':5,'hauling':8,'pve':10}.get(self._job,0))
 
         def JobPages(self):
             if not self._jobChosen:
-                return set((7, 9))
-            return set({'mining': (0, 1, 2, 3, 6), 'hauling': (8, 3), 'boosting': (5, 1, 2, 3), 'pve': (10, 3)}.get(self._job, (0,))) | set((4, 7, 9, 11)) | (set((12,)) if self._canFleetCommand else set())
+                return set((7, 9, 13))
+            return set({'mining': (0, 1, 2, 3, 6), 'hauling': (8, 3), 'boosting': (5, 6, 1, 2, 3), 'pve': (10, 3)}.get(self._job, (0,))) | set((4, 7, 9, 11, 13)) | (set((12,)) if self._canFleetCommand else set())
 
         def OpenFleetCommand(self):
             try:
@@ -721,6 +1195,8 @@ def _am_build_window_class():
                 globals()['_am_fleet_command_class'].Open()
                 self.FleetCommandAttention(True)
             except Exception as error:
+                self._orbitProblem = True
+                self.OrbitPose(False)
                 self.statusLabel.text = text(unicode(error))
 
         def FleetCommandAttention(self, opened=False):
@@ -762,6 +1238,7 @@ def _am_build_window_class():
                 self.tabs.SelectByIdx(9, animate=False)
             self.tabs.Layout()
             self.FleetCommandAttention()
+            self.OrbitState()
             if animate and revealed:
                 for index, row in enumerate(revealed):
                     fade(row, 0.4, 1.0, duration=0.24, offset=index * 0.025)
@@ -772,25 +1249,23 @@ def _am_build_window_class():
             return lambda *args: self.OpenJob(job)
 
         def OpenDestination(self, *args):
-            self.tabs.SelectByIdx(4)
+            self.tabs.SelectByIdx(6 if self._job in ('mining','boosting') else 4)
 
         def BuildJobs(self, panel):
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=42, fontsize=27, text='Choose a job')
-            self.jobSummary = EveLabelMedium(parent=panel, align=C.TOTOP, height=28, text='Selected job: Mining')
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=18,
-                text='Choose one job. Settings for other jobs stay saved. Start / Stop controls the selected job.',
-                color=(0.65, 0.72, 0.76, 1))
+            self._orbitFlags = {}
+            self._jobSkies, self._jobSources = {}, set()
+            self.jobSummary = EveLabelSmall(parent=panel, align=C.TOTOP, height=24, text='Selected job: Mining')
             self.jobCards, self._cardVisuals = {}, {}
             descriptions = {'mining': 'Mine ore, ice or gas with lasers and drones.', 'hauling': 'Collect fleet ore and deliver it to your station.',
                 'boosting': 'Run mining boosts, industrial equipment and fuel restocking.',
                 'pve': 'Patrol belts, escort fleets or answer reinforcement calls.'}
             textures = {'mining': 'card_AsteroidBelts.png', 'hauling': 'card_AgentsDistribution.png',
                         'boosting': 'card_FleetUp.png', 'pve': 'card_CombatSites.png'}
-            tags = {'mining': ('Mining Filter', 'Mining drones', 'Ore handling'),
+            tags = {'mining': ('Mining Filter', 'Mining drones', 'Unloading'),
                     'hauling': ('Request fleet pickup', 'Transport destination'),
-                    'boosting': ('Industrial Core', 'Automatic compression', 'Fleet ore collection'),
+                    'boosting': ('Industrial Core', 'Unloading', 'Fleet ore collection'),
                     'pve': ('Belt patrol', 'Fleet escort', 'Reinforcement standby')}
-            row = Container(parent=panel, align=C.TOTOP, height=375, padBottom=12)
+            row = self._jobRow = Container(parent=panel, align=C.TOTOP, height=375, padBottom=12)
             for index, job in enumerate(('mining', 'hauling', 'boosting', 'pve')):
                 card = Container(parent=row, align=C.TOLEFT_PROP, width=0.25,
                     padRight=14 if index < 3 else 0, state=C.UI_NORMAL, clipChildren=True)
@@ -815,35 +1290,25 @@ def _am_build_window_class():
                 card.OnMouseEnter = self.CardHoverCallback(job, True)
                 card.OnMouseExit = self.CardHoverCallback(job, False)
                 self.jobCards[job] = card
-                name = {'mining': 'Mining', 'hauling': 'Hauling', 'boosting': 'Boosting', 'pve': 'PVE'}[job]
-                ribbon = Container(parent=card, align=C.TOPLEFT, left=0, top=40,
-                    width=button_width(name, 112), height=42, state=C.UI_DISABLED)
-                Frame(bgParent=ribbon, texturePath='res:/UI/Texture/classes/Agency/navButtonTitleBar.png',
-                    cornerSize=26, color=(0.02, 0.03, 0.04, 0.97), state=C.UI_DISABLED)
-                Fill(parent=ribbon, align=C.TOBOTTOM, height=1, padRight=24,
-                    color=(0.58, 0.78, 0.82, 0.85), state=C.UI_DISABLED)
-                EveLabelMedium(parent=ribbon, align=C.CENTERLEFT, left=14, fontsize=21,
-                    text=name, color=(0.93, 0.97, 0.98, 1), state=C.UI_DISABLED)
-                EveLabelSmall(parent=card, align=C.TOPRIGHT, left=12, top=14,
-                    text='%02d' % (index + 1), fontsize=11, color=(0.65, 0.71, 0.72, 0.7), state=C.UI_DISABLED)
-                overlay = ContainerAutoSize(parent=card, align=C.TOBOTTOM, alignMode=C.TOTOP,
-                    minHeight=106, padding=(1, 1, 1, 1), state=C.UI_DISABLED)
-                Frame(bgParent=overlay, texturePath='res:/UI/Texture/Shared/DarkStyle/panel1Corner_Solid.png',
-                    cornerSize=9, color=(0.015, 0.025, 0.03, 0.89), state=C.UI_DISABLED)
-                EveLabelSmall(parent=overlay, align=C.TOTOP, autoFitToText=True, padding=(14, 12, 14, 6),
-                    text=descriptions[job], fontsize=15, color=(0.82, 0.89, 0.92, 1), state=C.UI_DISABLED)
-                tagLabel = EveLabelSmall(parent=overlay, align=C.TOTOP, autoFitToText=True, padding=(14, 5, 14, 15),
-                    text=' / '.join(_am_tr(tag) for tag in tags[job]), fontsize=12,
-                    color=(0.57, 0.74, 0.78, 1), opacity=0.6, state=C.UI_DISABLED)
+                name = {'mining':'Mining','hauling':'Hauling','boosting':'Boosting','pve':'PVE'}[job]
+                band = Container(parent=card, idx=0, align=C.TOPLEFT, left=0, top=16, width=114, height=31, state=C.UI_DISABLED)
+                flag = Fill(bgParent=band, color=(.04,.06,.09,.94), state=C.UI_DISABLED)
+                number = EveLabelSmall(parent=band, align=C.CENTERLEFT, left=12, text='%02d' % (index+1), bold=True, state=C.UI_DISABLED)
+                number._amOrder = '%02d' % (index+1)
+                overlay = Container(parent=card, align=C.TOBOTTOM, height=112, state=C.UI_DISABLED)
+                Fill(bgParent=overlay, color=(.076,.119,.151,1), state=C.UI_DISABLED)
+                strip = Fill(parent=overlay, align=C.TOBOTTOM, height=3, color=self._orbitColor, state=C.UI_DISABLED)
+                self._orbitFlags[job] = (flag, number, strip)
+                EveLabelMedium(parent=overlay, align=C.TOTOP, padding=(13,9,12,5), height=32, bold=True, text=name, fontsize=21, state=C.UI_DISABLED)
+                tagLabel = EveLabelSmall(parent=overlay, align=C.TOTOP, autoFitToText=True, maxLines=3,
+                    padding=(13,0,12,5), text=descriptions[job], fontsize=15, state=C.UI_DISABLED)
+                card.hint = ' / '.join(_am_tr(tag) for tag in tags[job])
                 self._cardVisuals[job] = (art, stroke, tagLabel)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
-                text='Fleet and Defense appear after you choose a job. Statistics is always available.',
-                fontsize=13, color=(0.55, 0.65, 0.70, 1))
             if globals().get('_am_load_job_artwork'):
                 _am_load_job_artwork(self)
 
         def ApplyJobArtwork(self, paths):
-            if getattr(self, 'destroyed', False):
+            if self._orbitFrozen or getattr(self, 'destroyed', False):
                 return
             for job, path in paths.items():
                 if job not in self._cardVisuals:
@@ -853,8 +1318,36 @@ def _am_build_window_class():
                     continue
                 if getattr(art, 'textureSecondary', None) is not None:
                     art.SetSecondaryTexturePath(path)
+                    self._jobSources.add(job)
+                    self.LightJob(job)
                 else:
                     art.texturePath = path
+
+        def LightJob(self, job):
+            # A separate coverage and luminance texture leaves ships, beams
+            # and stations uncovered. Match the original Agency UV transform.
+            resource = self._orbitAssets.get('space-' + job)
+            if not resource or job in self._jobSkies or job not in self._jobSources:
+                return
+            tint = {'amarr':(1.,.78,.325), 'minmatar':(1.,.27,.18),
+                    'caldari':(.24,.60,1.), 'gallente':(.205,.455,.475)}.get(self._orbitID)
+            if not tint:
+                return
+            layer = None
+            try:
+                import trinity
+                source = self._cardVisuals[job][0].textureSecondary
+                layer = Frame(bgParent=self.jobCards[job], idx=0, align=C.TOALL,
+                    texturePath='res:/UI/Texture/Classes/Agency/navMask.png',
+                    textureSecondaryPath=resource, spriteEffect=trinity.TR2_SFX_MODULATE,
+                    cornerSize=10, color=tint + (.945,), state=C.UI_DISABLED)
+                tex = layer.textureSecondary
+                tex.scale, tex.scalingCenter = source.scale, (.5,.5)
+                tex.useTransform = True
+                self._jobSkies[job] = layer
+            except Exception:
+                if layer is not None:
+                    layer.Close()
 
         def CardHoverCallback(self, job, inside):
             return lambda *args: self.CardHover(job, inside)
@@ -865,9 +1358,11 @@ def _am_build_window_class():
             art, stroke, tags = self._cardVisuals[job]
             fade(art, getattr(art, 'opacity', 0.85), 1.0 if inside else 0.85, duration=0.3)
             fade(stroke, getattr(stroke, 'opacity', 0.18), 0.75 if inside else 0.18, duration=0.2)
-            fade(tags, getattr(tags, 'opacity', 0.6), 1.0 if inside else 0.6, duration=0.2)
-            texture = getattr(art, 'textureSecondary', None)
-            if texture:
+            fade(tags, getattr(tags, 'opacity', 0.9), 1.0 if inside else 0.9, duration=0.2)
+            for layer in (art, self._jobSkies.get(job)):
+                texture = getattr(layer, 'textureSecondary', None)
+                if not texture:
+                    continue
                 end = (0.966, 0.966) if inside else (1.0, 1.0)
                 try:
                     from carbonui.uianimations import animations
@@ -988,9 +1483,11 @@ def _am_build_window_class():
             self.SetNotice(_am_tr('Job switched. Configure it, then press Start.'))
 
         def BuildPVE(self, panel):
+            panel, combat, ammo = self.Sections(panel, ('Assignment', 'Weapon range', 'Ammo'))
+            self._pveSections = (panel, combat, ammo)
             Section(parent=panel, text='PVE')
             self.pveStatus = EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='PVE is off.')
-            self.pveMode = Combo(parent=panel, align=C.TOTOP,
+            self.pveMode = Combo(parent=Field(panel,'Assignment',wide=True), align=C.TOTOP,
                 options=[('Belt patrol', 'belt'), ('Fleet escort', 'escort'), ('Reinforcement standby', 'standby')], select='belt', callback=self.PVEModeChanged)
             self._pveFleetID, self._pveAnchorID = 0, 0
             self._pveFleets, self._pveQueueToken = [], None
@@ -1000,8 +1497,8 @@ def _am_build_window_class():
             escort = self.pveModePanels['escort']
             Section(parent=escort, text='Fleet escort')
             Button(parent=escort, align=C.TOTOP, label='Refresh fleets', func=self.RefreshPVEFleets)
-            self.pveFleetEdit = Combo(parent=escort, align=C.TOTOP, options=[('Choose a fleet', 0)], select=0, callback=self.PVEFleetChanged)
-            self.pveAnchorEdit = Combo(parent=escort, align=C.TOTOP, options=[('Default anchor', 0)], select=0, callback=self.PVEAnchorChanged)
+            self.pveFleetEdit = Combo(parent=Field(escort,'Fleet',wide=True), align=C.TOTOP, options=[('Choose a fleet', 0)], select=0, callback=self.PVEFleetChanged)
+            self.pveAnchorEdit = Combo(parent=Field(escort,'Default anchor',wide=True), align=C.TOTOP, options=[('Default anchor', 0)], select=0, callback=self.PVEAnchorChanged)
             EveLabelSmall(parent=escort, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='Escort remains assigned after docking. Apply settings, then Start.')
             self.pveEscortHelp = EveLabelSmall(parent=escort, align=C.TOTOP, autoFitToText=True, padBottom=8,
@@ -1018,45 +1515,43 @@ def _am_build_window_class():
             Button(parent=standby, align=C.TOTOP, label='Use current station', func=lambda *args: _am_uthread.new(self.UseCurrentStationWork, 'pveHome'))
             self.pveHomeStationDetails = EveLabelSmall(parent=standby, align=C.TOTOP, autoFitToText=True, text='No station selected.')
             self.pveHomeStationResults = Scroll(parent=standby, align=C.TOTOP, height=100, multiSelect=False)
+            self.pveHomeStationResults.state = C.UI_HIDDEN
             self.pveHomeStationResults.Load(contentList=[], noContentHint=_am_tr('Find a station, then select the matching result.'))
-            EveLabelMedium(parent=standby, align=C.TOTOP, autoFitToText=True, text='Maximum route jumps')
-            self.pveMaxJumps = SingleLineEditInteger(parent=standby, align=C.TOTOP, height=30, setvalue=2, minValue=0, maxValue=50, OnChange=self.Changed)
+            self.pveMaxJumps = SingleLineEditInteger(parent=Field(standby, 'Maximum route jumps', small=True), align=C.TOTOP, height=30, setvalue=2, minValue=0, maxValue=50, OnChange=self.Changed)
             EveLabelSmall(parent=standby, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='0 jumps means this system, not this grid. Return home after 60 seconds without threats.')
             self.pveDeployment = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='')
             self.pveQueue = Scroll(parent=panel, align=C.TOTOP, height=100, multiSelect=False)
             self.pveQueue.Load(contentList=[], noContentHint=_am_tr('No reinforcement requests.'))
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Weapon fire mode')
-            self.pveFireMode = Combo(parent=panel, align=C.TOTOP, options=[('Focus fire', 'focus'), ('Spread fire', 'spread')], select='focus', callback=self.Changed)
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Hostile priority')
-            self.pvePriority = Combo(parent=panel, align=C.TOTOP, options=[('Strongest first', 'strongest'), ('Weakest first', 'weakest')], select='strongest', callback=self.Changed)
+            panel = combat
+            self.pveFireMode = Combo(parent=Field(panel, 'Weapon fire mode', wide=True), align=C.TOTOP, options=[('Focus fire', 'focus'), ('Spread fire', 'spread')], select='focus', callback=self.Changed)
+            self.pvePriority = Combo(parent=Field(panel, 'Hostile priority', wide=True), align=C.TOTOP, options=[('Strongest first', 'strongest'), ('Weakest first', 'weakest')], select='strongest', callback=self.Changed)
             beltPanel = self.pveModePanels['belt']
             Section(parent=beltPanel, text='Asteroid belt')
             self.pveBeltSearch = SingleLineEditText(parent=beltPanel, align=C.TOTOP, height=30, hintText='Search belt or system name...', OnReturn=self.FindBelts)
             Button(parent=beltPanel, align=C.TOTOP, label='Find belts', func=self.FindBelts)
             self.pveBeltResults = Scroll(parent=beltPanel, align=C.TOTOP, height=130, multiSelect=False)
+            self.pveBeltResults.state = C.UI_HIDDEN
             self.pveBeltResults.Load(contentList=[], noContentHint=_am_tr('Find a belt, then select the matching result.'))
             self.pveBeltLabel = EveLabelSmall(parent=beltPanel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='No belt selected.')
             Section(parent=panel, text='Weapon range')
             self.pveRange = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Waiting for fitted weapon data.')
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Orbit range override in meters (0 = automatic)')
-            self.pveOrbit = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30, setvalue=0, minValue=0, maxValue=250000, OnChange=self.Changed)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Automatic range follows your highest-DPS weapon, ammunition and skills.')
+            self.pveOrbit = SingleLineEditInteger(parent=Field(panel, 'Orbit range override in meters (0 = automatic)', small=True,
+                hint='Automatic range follows your highest-DPS weapon, ammunition and skills.'), align=C.TOTOP, height=30, setvalue=0, minValue=0, maxValue=250000, OnChange=self.Changed)
             self.pveDrones = Checkbox(parent=self._pveDronePanel, align=C.TOTOP, height=32, text='Use PVE drones', checked=False, callback=self.Changed)
-            EveLabelMedium(parent=self._pveDronePanel, align=C.TOTOP, autoFitToText=True, text='Drone group to launch')
-            self.pveDroneGroup = Combo(parent=self._pveDronePanel, align=C.TOTOP, options=[('No groups found - refresh', '')], select='', callback=self.Changed)
+            self.pveDroneGroup = Combo(parent=Field(self._pveDronePanel, 'Drone group to launch'), align=C.TOTOP, options=[('No groups found - refresh', '')], select='', callback=self.Changed)
             Button(parent=self._pveDronePanel, align=C.TOTOP, label='Refresh drone groups', func=self.RefreshDroneGroups)
+            panel = ammo
             Section(parent=panel, text='Ammo')
             self.pveAmmoRestock = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Restock ammo when docked', checked=True, callback=self.Changed)
-            self.pveAmmoSource = Combo(parent=panel, align=C.TOTOP, options=[('Personal item hangar', 'personal')], select='personal', callback=self.Changed)
+            self.pveAmmoSource = Combo(parent=Field(panel,'Ammo',wide=True), align=C.TOTOP, options=[('Personal item hangar', 'personal')], select='personal', callback=self.Changed)
             Button(parent=panel, align=C.TOTOP, label='Refresh ammo storage', func=self.RefreshAmmoStorage)
             self.pveAmmoSearch = SingleLineEditText(parent=panel, align=C.TOTOP, height=30, hintText='Search ammo...', OnChange=self.FilterPVEAmmo)
             EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='Loaded / Cargo / Cargo target (rounds). 0 means no restock. No ammo is bought.')
             self.pveAmmoStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='')
-            self.pveAmmoList = ScrollContainer(parent=panel, align=C.TOTOP, height=220)
+            self.pveAmmoList = ScrollContainer(parent=panel, align=C.TOTOP, height=128)
             self._pveAmmoTargets, self._pveAmmoItems, self._pveAmmoRows = {}, [], {}
             self._pveAmmoToken = None
             self.UpdatePVEMode()
@@ -1240,6 +1735,7 @@ def _am_build_window_class():
                             matches[row['beltID']] = row
                 rows = sorted(matches.values(), key=lambda row: (station_search_key(row.get('name')), row['beltID']))[:100]
                 entries = [GetFromClass(Generic, {'label': self.BeltLabel(row), 'belt': row, 'OnClick': self.SelectBelt, 'fontsize': 15}) for row in rows]
+                self.pveBeltResults.state = C.UI_NORMAL
                 self.pveBeltResults.Load(contentList=entries, noContentHint=_am_tr('No matching belts.'))
             except Exception as error:
                 self.SetNotice(text(_am_status(error)))
@@ -1279,6 +1775,7 @@ def _am_build_window_class():
             node = entry.sr.node if hasattr(entry, 'sr') else entry
             self._pveBelt = node.belt
             self._pveBeltID = node.belt['beltID']
+            self.pveBeltResults.state = C.UI_HIDDEN
             self.pveBeltLabel.text = self.BeltLabel(node.belt)
             self.Changed()
 
@@ -1344,26 +1841,31 @@ def _am_build_window_class():
                 self.pveQueue.Load(contentList=entries, noContentHint=_am_tr('No reinforcement requests.'))
 
         def BuildFleet(self, panel):
-            Section(parent=panel, text='Fleet')
+            left, panel = self.Columns(panel, 425)
+            right = panel
             Section(parent=panel, text='Reinforcements')
             self.reinforcementAutoCall = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Request reinforcements when attacked', checked=False, callback=self.Changed)
             Button(parent=panel, align=C.TOTOP, label='Call reinforcements', func=self.CallReinforcements)
             self.reinforcementStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='')
-            EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, text='Responder limit')
-            self.reinforcementResponderLimit = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30,
+            self.reinforcementResponderLimit = SingleLineEditInteger(parent=Field(panel, 'Responder limit', small=True), align=C.TOTOP, height=30,
                 setvalue=1, minValue=1, maxValue=8, OnChange=self.Changed)
+            panel = left
+            Section(parent=panel, text='Fleet')
             self.fleetEnabled = Checkbox(parent=panel, align=C.TOTOP, height=32, text='Enable shared fleet management', checked=False, callback=self.Changed)
-            self.fleetMode = Combo(parent=panel, align=C.TOTOP, options=[('Manual fleet', 'manual'), ('Automatic fleet', 'automatic')], select='manual', callback=self.FleetModeChanged)
+            self.fleetMode = Combo(parent=Field(panel,'Fleet',hint='Manual mode uses the selected fleet preset. Automatic mode groups participating pilots on the same settled public grid.'), align=C.TOTOP, options=[('Manual fleet', 'manual'), ('Automatic fleet', 'automatic')], select='manual', callback=self.FleetModeChanged)
             self.fleetStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Fleet management is off.')
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Manual mode uses the selected fleet preset. Automatic mode groups participating pilots on the same settled public grid.')
+            self.fleetMode.hint = _am_tr('Manual mode uses the selected fleet preset. Automatic mode groups participating pilots on the same settled public grid.')
             self.fleetPreset = Combo(parent=panel, align=C.TOTOP, options=[('Select a fleet preset', '')], select='', callback=self.FleetPresetChanged)
             self.fleetPresetName = SingleLineEditText(parent=panel, align=C.TOTOP, height=30, hintText='Fleet preset name...')
-            self.fleetSave = Button(parent=panel, align=C.TOTOP, label='Save fleet preset', func=self.SaveFleetPreset)
-            self.fleetDelete = Button(parent=panel, align=C.TOTOP, label='Delete fleet preset', func=self.DeleteFleetPreset)
+            presetButtons = Container(parent=panel, align=C.TOTOP, height=42, padTop=8)
+            save = Container(parent=presetButtons, align=C.TOLEFT_PROP, width=.5, padRight=5)
+            remove = Container(parent=presetButtons, align=C.TOALL, padLeft=5)
+            self.fleetSave = Button(parent=save, align=C.TOTOP, label='Save fleet preset', func=self.SaveFleetPreset)
+            self.fleetDelete = Button(parent=remove, align=C.TOTOP, label='Delete fleet preset', func=self.DeleteFleetPreset)
+            panel = right
             Button(parent=panel, align=C.TOTOP, label='Refresh fleet roster', func=self.RefreshFleet)
-            self.fleetRoster = ScrollContainer(parent=panel, align=C.TOTOP, height=280)
+            self.fleetRoster = ScrollContainer(parent=panel, align=C.TOTOP, height=152)
             self.fleetMembers = []
 
         def CallReinforcements(self, *args):
@@ -1495,6 +1997,34 @@ def _am_build_window_class():
         def FuelUseCurrentStation(self, *args):
             _am_uthread.new(self.UseCurrentStationWork, 'fuel')
 
+        def ResetFuelStock(self):
+            self._fuelReadSerial += 1
+            if hasattr(self, 'fuelStock'):
+                self.fuelStock.text = _am_tr('Refresh to check Heavy Water and withdrawal access.') if self._fuelStationID else ''
+
+        def FuelStorageChanged(self, *args):
+            if not self._loading:
+                self.ResetFuelStock()
+                self.Changed()
+
+        def ShowFuelStock(self, fuel, stationID, key):
+            if not isinstance(fuel, dict) or fuel.get('stationID') != stationID or fuel.get('key') != key:
+                self.fuelStock.text = _am_tr('Storage refresh failed. Try again.')
+                return
+            if fuel.get('access') == 'unavailable':
+                self.fuelStock.text = _am_tr('Storage unavailable. Check access or select another source.')
+                return
+            amount = fuel.get('quantity')
+            access = {'allowed':'Withdrawal allowed', 'denied':'No withdrawal permission'}.get(fuel.get('access'), 'Withdrawal access unknown')
+            quantity = _am_tr('Heavy Water stock unknown')
+            try:
+                integers = (int, long)
+            except NameError:
+                integers = (int,)
+            if type(amount) in integers and amount >= 0:
+                quantity = _am_tr('Heavy Water: %s units', format(amount, ',d')) if amount else _am_tr('Heavy Water: empty')
+            self.fuelStock.text = quantity + u'  |  ' + _am_tr(access)
+
         def FuelRefreshStorages(self, *args):
             _am_uthread.new(self.RefreshStoragesWork, 'fuel')
 
@@ -1528,24 +2058,67 @@ def _am_build_window_class():
         def TransportRefreshStorages(self, *args):
             _am_uthread.new(self.RefreshStoragesWork, 'transport')
 
+        def Sections(self, panel, names):
+            # Each section keeps its controls and draft values. Switching is
+            # entirely local and never calls Refresh, Apply or a server method.
+            row = Container(parent=panel, align=C.TOTOP, height=40, padBottom=9)
+            groups, buttons = [], []
+            def activate(selected, *args):
+                for index, group in enumerate(groups):
+                    group.state = C.UI_NORMAL if selected == index else C.UI_HIDDEN
+                    buttons[index].opacity = 1.0 if selected == index else .63
+                try:
+                    panel.ScrollToTop()
+                except (AttributeError, TypeError):
+                    pass
+            for i, caption in enumerate(names):
+                cell = Container(parent=row, align=C.TOLEFT_PROP, width=1./len(names), padRight=5)
+                choose = (lambda idx: lambda *a: activate(idx))(i)
+                buttons.append(Button(parent=cell, align=C.TOTOP, height=36, label=caption, func=choose))
+                section = ContainerAutoSize(parent=panel, align=C.TOTOP, alignMode=C.TOTOP)
+                section._amRevealSection = choose
+                groups.append(section)
+            activate(0)
+            return groups
+
+        def RevealSetting(self, target):
+            while target is not None:
+                reveal = getattr(target, '_amRevealSection', None)
+                if reveal:
+                    reveal()
+                    return
+                target = getattr(target, 'parent', None)
+
+        def Columns(self, panel, minimum):
+            line = Container(parent=panel, align=C.TOTOP, height=minimum, padBottom=10)
+            cols = []
+            def fit(*args):
+                if len(cols) == 2 and not getattr(line, 'destroyed', False):
+                    value = max([minimum] + [int(getattr(c, 'height', 0) or 0)+6 for c in cols])
+                    if line.height != value:
+                        line.height = value
+            for n in range(2):
+                host = Container(parent=line, align=C.TOLEFT_PROP, width=.5, padLeft=n*10, padRight=(1-n)*10)
+                col = ContainerAutoSize(parent=host, align=C.TOTOP, alignMode=C.TOTOP, callback=fit)
+                cols.append(col)
+            return cols
+
         def BuildTransport(self, panel):
+            outer = panel
+            panel, destination = self.Columns(outer, 286)
             Section(parent=panel, text='Hauling')
             self.transportEligibility = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
                 padBottom=8, text='Waiting for ship eligibility.')
             self.transportRole = Combo(parent=panel, align=C.TOTOP,
                 options=[('Boosting', 'boosting'), ('Transport', 'transport')], select='boosting', state=C.UI_HIDDEN, callback=self.TransportRoleChanged)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Transport suspends mining, boosts, cores and compressors. Their settings are kept.')
             self.transportToggle = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Enable shared hauling', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='The shared pool assigns pickups. Haulers join temporarily when needed and leave after docking. Existing fleets are preserved.')
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Unload at hold fullness (%)')
-            self.transportThreshold = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30,
+            self.transportToggle.hint = _am_tr('Transport suspends mining, boosts, cores and compressors. Their settings are kept.') + '\n' + _am_tr('The shared pool assigns pickups. Haulers join temporarily when needed and leave after docking. Existing fleets are preserved.')
+            self.transportThreshold = SingleLineEditInteger(parent=Field(panel, 'Unload at hold fullness (%)', small=True), align=C.TOTOP, height=30,
                 setvalue=95, minValue=1, maxValue=100, OnChange=self.Changed)
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Unload partial cargo after idle seconds')
-            self.transportIdle = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30,
+            self.transportIdle = SingleLineEditInteger(parent=Field(panel, 'Unload partial cargo after idle seconds', small=True), align=C.TOTOP, height=30,
                 setvalue=60, minValue=1, maxValue=3600, OnChange=self.Changed)
+            panel = destination
             Section(parent=panel, text='Transport destination')
             EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Transport station')
             searchRow = Container(parent=panel, align=C.TOTOP, height=34)
@@ -1557,19 +2130,20 @@ def _am_build_window_class():
             Button(parent=panel, align=C.TOTOP, height=30, label='Use current station', func=self.TransportUseCurrentStation)
             self.transportStationDetails = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, text='No station selected.')
             self.transportStationResults = Scroll(parent=panel, align=C.TOTOP, height=110, multiSelect=False)
+            self.transportStationResults.state = C.UI_HIDDEN
             self.transportStationResults.Load(contentList=[], noContentHint=_am_tr('Find a station, then select the matching result.'))
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Transport storage')
-            self.transportStorageEdit = Combo(parent=panel, align=C.TOTOP,
+            self.transportStorageEdit = Combo(parent=Field(panel, 'Transport storage'), align=C.TOTOP,
                 options=[('Select a station first', '')], select='', callback=self.Changed)
             Button(parent=panel, align=C.TOTOP, height=30, label='Refresh storage', func=self.TransportRefreshStorages)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Personal or accessible corporation storage. Native permissions apply when unloading.')
+            self.transportStorageEdit.hint = _am_tr('Personal or accessible corporation storage. Native permissions apply when unloading.')
+            panel = outer
             Section(parent=panel, text='Current job and queue')
             self.transportStatus = EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, text='Transport is off.')
             self.transportPool = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
-                padBottom=8, text='', state=C.UI_HIDDEN)
-            self.transportJob = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='No active transport job.')
-            self.transportQueue = Scroll(parent=panel, align=C.TOTOP, height=160, multiSelect=False)
+                padBottom=2, text='', state=C.UI_HIDDEN)
+            self.transportJob = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=2, text='No active transport job.')
+            self.transportQueue = Scroll(parent=panel, align=C.TOTOP, height=108, multiSelect=False)
+            self.transportQueue.state = C.UI_HIDDEN
             self.transportQueue.Load(contentList=[], noContentHint=_am_tr('No pickup requests.'))
 
         def PilotName(self, characterID):
@@ -1628,6 +2202,7 @@ def _am_build_window_class():
                     if row.get('status'):
                         label += ' | ' + _am_status(row['status'])
                     entries.append(GetFromClass(Generic, {'label': text(label), 'fontsize': 15}))
+                self.transportQueue.state = C.UI_NORMAL if entries else C.UI_HIDDEN
                 self.transportQueue.Load(contentList=entries, noContentHint=_am_tr('No pickup requests.'))
 
         def RequestPickup(self, *args):
@@ -1645,26 +2220,31 @@ def _am_build_window_class():
                 self._busy = False
 
         def BuildIndustrial(self, panel):
+            panel, comp = self.Columns(panel, 255)
             Section(parent=panel, text='Industrial Core')
             self.coreToggle = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Automatic Industrial Core', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='The active core cycle can block warp. Stop prevents future cycles.')
+            self.coreToggle.hint = _am_tr('The active core cycle can block warp. Stop prevents future cycles.')
             coreModules = ContainerAutoSize(parent=panel, align=C.TOTOP, minHeight=30)
+            panel = comp
             Section(parent=panel, text='Compressor')
-            self.compressorToggle = Checkbox(parent=panel, align=C.TOTOP, height=32,
-                text='Automatic Compressor', checked=False, callback=self.Changed)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Activation interval follows successful starts; native cycle duration is the minimum.')
+            self.compressorToggle = Checkbox(parent=panel, align=C.TOTOP, rowHeight=50,
+                text='Cycle fitted compressor', checked=False, callback=self.Changed)
+            self.compressorToggle.hint = _am_tr('Activation interval follows successful starts; native cycle duration is the minimum.')
+            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=6,
+                text='Requires an active Industrial Core. Enables compression for the fleet.')
+            self.industrialStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, text='')
             self.modulePanel = ContainerAutoSize(parent=panel, align=C.TOTOP, minHeight=30)
             self._modulePanels = {'core': coreModules, 'compressor': self.modulePanel, 'burst': self.burstModules}
             self.moduleEmpty = EveLabelSmall(parent=self.modulePanel, align=C.TOTOP,
                 autoFitToText=True, text='No supported fitted modules.')
-            self.boosterCompressToggle = Checkbox(parent=panel, align=C.TOTOP, height=32,
-                text='Automatic compression', checked=False, callback=self.BoosterCompressionChanged)
+            self.boosterCompressToggle = Checkbox(parent=panel, align=C.TOTOP, rowHeight=50,
+                text='Compress resources aboard', checked=False, callback=self.BoosterCompressionChanged)
+            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=6,
+                text='Uses an active compressor in range on your ship or a fleet ship.')
             self.boosterCompressionStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, text='')
             self._moduleRows = {}
-            self.industrialStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, text='')
+            panel = self._boostSections[2]
             Section(parent=panel, text='Fleet ore collection')
             self.receiveFleetOre = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Receive fleet ore', checked=False, callback=self.Changed)
@@ -1672,26 +2252,25 @@ def _am_build_window_class():
                 text='Accept compressed ore', checked=True, callback=self.Changed)
             self.receiveFleetAcceptUncompressed = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Accept uncompressed ore', checked=True, callback=self.Changed)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
-                text='Nearby fleet miners transfer accepted ore into your fleet hangar. Compressed-only reception waits for compression.')
+            self.receiveFleetAcceptCompressed.hint = self.receiveFleetAcceptUncompressed.hint = _am_tr('Nearby fleet miners transfer accepted ore into your fleet hangar. Compressed-only reception waits for compression.')
             self.fleetOreStatus = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
                 padBottom=8, text='Fleet ore collection is off.')
+            panel, source = self.Columns(self._boostSections[3], 315)
             Section(parent=panel, text='Fuel restocking')
             self.fuelToggle = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Restock Heavy Water automatically', checked=False, callback=self.Changed)
             self.fuelSummary = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
                 padBottom=8, text='Heavy Water: waiting for ship data')
-            EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, text='Restock below remaining core cycles')
-            self.fuelReserve = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30,
+            self.fuelReserve = SingleLineEditInteger(parent=Field(panel, 'Restock below remaining core cycles', small=True), align=C.TOTOP, height=30,
                 setvalue=2, minValue=1, maxValue=1000, OnChange=self.Changed)
-            EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, text='Refill target in core cycles')
-            self.fuelTarget = SingleLineEditInteger(parent=panel, align=C.TOTOP, height=30,
+            self.fuelTarget = SingleLineEditInteger(parent=Field(panel, 'Refill target in core cycles', small=True), align=C.TOTOP, height=30,
                 setvalue=20, minValue=2, maxValue=10000, OnChange=self.Changed)
             EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='Refill target must exceed reserve.')
             self.fuelCargo = Checkbox(parent=panel, align=C.TOTOP, height=32,
                 text='Allow Heavy Water in cargo', checked=False, callback=self.Changed)
-            EveLabelMedium(parent=panel, align=C.TOTOP, autoFitToText=True, text='Fuel station')
+            panel = source
+            Section(parent=panel, text='Fuel station')
             searchRow = Container(parent=panel, align=C.TOTOP, height=34)
             findWidth = button_width('Find')
             Button(parent=searchRow, align=C.TOPRIGHT, width=findWidth, label='Find', func=self.FuelFindStations)
@@ -1701,13 +2280,13 @@ def _am_build_window_class():
             Button(parent=panel, align=C.TOTOP, height=30, label='Use current station', func=self.FuelUseCurrentStation)
             self.fuelStationDetails = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, text='No station selected.')
             self.fuelStationResults = Scroll(parent=panel, align=C.TOTOP, height=110, multiSelect=False)
+            self.fuelStationResults.state = C.UI_HIDDEN
             self.fuelStationResults.Load(contentList=[], noContentHint=_am_tr('Find a station, then select the matching result.'))
-            EveLabelMedium(parent=panel, align=C.TOTOP, height=26, text='Fuel source storage')
-            self.fuelStorageEdit = Combo(parent=panel, align=C.TOTOP,
-                options=[('Select a station first', '')], select='', callback=self.Changed)
+            self.fuelStorageEdit = Combo(parent=Field(panel, 'Fuel source storage'), align=C.TOTOP,
+                options=[('Select a station first', '')], select='', callback=self.FuelStorageChanged)
             Button(parent=panel, align=C.TOTOP, height=30, label='Refresh storage', func=self.FuelRefreshStorages)
-            EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=12,
-                text='Uses existing Heavy Water stock. Missing fuel or access leaves the ship docked.')
+            self.fuelStock = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padTop=8, text='')
+            self.fuelStorageEdit.hint = _am_tr('Uses existing Heavy Water stock. Missing fuel or access leaves the ship docked.')
 
         def IntervalChanged(self, typeID, kind, widget, *args):
             if not self._loading:
@@ -1783,43 +2362,43 @@ def _am_build_window_class():
             return lambda *args: self.ResetInterval(module, widget)
 
         def BuildStatistics(self, panel):
-            Section(parent=panel, text='Statistics')
-            self.statsView = Combo(parent=panel, align=C.TOTOP, options=[('Pilot', 'pilot'), ('Fleet', 'fleet')],
+            filters = Container(parent=panel, align=C.TOTOP, height=36, padTop=6, padBottom=7)
+            self.statsView = Combo(parent=filters, align=C.TOLEFT, width=145, padRight=8, options=[('Pilot', 'pilot'), ('Fleet', 'fleet')],
                 select='pilot', callback=self.StatisticsChanged)
-            self.statsPeriod = Combo(parent=panel, align=C.TOTOP, options=[('Current run', 'session'),
+            self.statsPeriod = Combo(parent=filters, align=C.TOLEFT, width=190, options=[('Current run', 'session'),
                 ('Today (UTC)', 'today'), ('Last 7 days (UTC)', 'week'), ('Since tracking began', 'tracked')],
                 select='session', callback=self.StatisticsChanged)
-            actions = Container(parent=panel, align=C.TOTOP, height=70, padTop=8)
-            Button(parent=actions, align=C.TOPLEFT, label='Start new run', width=button_width('Start new run'), func=self.ResetStatistics)
+            actions = Container(parent=filters, align=C.TOALL, padLeft=12)
+            archive = Button(parent=actions, align=C.TOPLEFT, label='Start new run', width=button_width('Start new run'), func=self.ResetStatistics)
+            archive.hint = _am_tr('Start new run archives your current run. Other fleet pilots keep their runs.')
             Button(parent=actions, align=C.TOPRIGHT, label='Sessions', width=button_width('Sessions'), func=self.StatisticsSessions)
-            EveLabelSmall(parent=actions, align=C.TOBOTTOM, height=30,
-                text='Start new run archives your current run. Other fleet pilots keep their runs.')
             self.statsScope = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8,
                 text='Counters start with this update. Native mining history is retained for 90 days.')
             self.statsCombatNote = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True,
                 state=C.UI_HIDDEN, padBottom=8, color=(0.95, 0.74, 0.4, 1),
                 text='Live combat statistics are unavailable; restart the server.')
-            cards = Container(parent=panel, align=C.TOTOP, height=94)
+            cards = Container(parent=panel, align=C.TOTOP, height=84)
             self.statsCards = []
             self.statsCardTitles = []
             for caption in ('Harvested m3', 'Mining deliveries', 'Completed docks', 'Confirmed unloads'):
                 card = Container(parent=cards, align=C.TOLEFT_PROP, width=0.25, padRight=8)
                 Fill(bgParent=card, state=C.UI_DISABLED, color=(0.055, 0.09, 0.12, 0.9))
-                self.statsCardTitles.append(EveLabelSmall(parent=card, align=C.TOTOP, height=42, text=caption))
-                self.statsCards.append(EveLabelMedium(parent=card, align=C.TOTOP, height=30, text=str(0)))
+                self.statsCardTitles.append(EveLabelSmall(parent=card, align=C.TOTOP, padding=(12,10,6,3), height=36, color=(.67,.79,.86,1), text=caption))
+                self.statsCards.append(EveLabelMedium(parent=card, align=C.TOTOP, padding=(12,0,4,4), height=32, bold=True, fontsize=21, color=(.47,.88,.86,1), text=str(0)))
             self.statsYield = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padTop=8, text='')
             progress = Container(parent=panel, align=C.TOTOP, height=6, padTop=2, padBottom=2)
             Fill(bgParent=progress, state=C.UI_DISABLED, color=(0.12, 0.14, 0.16, 1))
             self.statsProgress = Fill(parent=progress, align=C.TOLEFT_PROP, width=0.001, color=(0.28, 0.72, 0.8, 1))
             self.statsHold = EveLabelSmall(parent=panel, align=C.TOTOP, autoFitToText=True, padBottom=8, text='Ore hold: waiting for ship data')
-            split = Container(parent=panel, align=C.TOTOP, height=260)
+            summary, recent = self.Sections(panel, ('Statistics','Recent activity'))
+            self._statsSections = (summary, recent)
+            split = self._statsSplit = Container(parent=summary, align=C.TOTOP, height=118)
             self.statsList = Scroll(parent=split, align=C.TOLEFT_PROP, width=0.55, multiSelect=False)
-            detailPanel = Container(parent=split, align=C.TOALL, padLeft=10)
+            detailPanel = ScrollContainer(parent=split, align=C.TOALL, padLeft=10)
             self.statsIcon = Icon(parent=detailPanel, align=C.TOTOP, width=40, height=40, state=C.UI_HIDDEN)
             self.statsDetail = EveLabelSmall(parent=detailPanel, align=C.TOTOP, autoFitToText=True, text='')
-            Section(parent=panel, text='Recent activity')
-            self.statsRecent = Scroll(parent=panel, align=C.TOTOP, height=140, multiSelect=False)
-            paging = Container(parent=panel, align=C.TOTOP, height=34)
+            self.statsRecent = Scroll(parent=recent, align=C.TOTOP, height=118, multiSelect=False)
+            paging = self._statsPaging = Container(parent=summary, align=C.TOTOP, height=34, state=C.UI_HIDDEN)
             Button(parent=paging, align=C.TOPLEFT, label='Previous', width=button_width('Previous'), func=self.PreviousSessions)
             Button(parent=paging, align=C.TOPRIGHT, label='Next', width=button_width('Next'), func=self.NextSessions)
 
@@ -1858,6 +2437,7 @@ def _am_build_window_class():
 
         def RenderStatistics(self, stats):
             self._statsSessions = False
+            self._statsPaging.state = C.UI_HIDDEN
             self.statsCombatNote.state = C.UI_NORMAL if self._job == 'pve' and stats.get('combatAvailable') is False else C.UI_HIDDEN
             total = stats.get('totals') or {}
             keys, captions = self.StatisticsCardProfile()
@@ -1991,6 +2571,8 @@ def _am_build_window_class():
                 response = self.Request('AutoMiningStatisticsSessions', self._statsOffset, 10)
                 sessions = response['sessions']
                 self._statsSessions = True
+                self._statsSections[0]._amRevealSection()
+                self._statsPaging.state = C.UI_NORMAL
                 self._statsSessionCount = sessions['total']
                 self.statsScope.text = _am_tr('Saved runs: %s (latest 50 retained)', sessions['total'])
                 entries = []
@@ -2023,8 +2605,10 @@ def _am_build_window_class():
             self._busy = True
             try:
                 self.ShowResponse(self.Request('AutoMiningJettison'))
+                if self._noticeWarning:
+                    self.SetNotice(self.returnStatus.text)
             except Exception as error:
-                self.SetNotice(text(_am_status(error)))
+                self.SetNotice(text(_am_status(error)), warning=True)
             finally:
                 self._busy = False
 
@@ -2067,15 +2651,15 @@ def _am_build_window_class():
                 (1, 'Drone target priority', self.mineDroneOrderEdit), (1, 'Drone targeting mode', self.mineDroneModeEdit),
                 (2, 'Mining Filter', self.availableSearch), (3, 'Drone group to launch', self.droneGroupEdit),
                 (4, 'Shield at or below (%)', self.defenseShieldEdit), (4, 'Armor at or below (%)', self.defenseArmorEdit),
-                (5, 'Automatic Industrial Core', self.coreToggle), (5, 'Automatic Compressor', self.compressorToggle),
-                (5, 'Automatic compression', self.boosterCompressToggle),
+                (5, 'Automatic Industrial Core', self.coreToggle), (5, 'Cycle fitted compressor', self.compressorToggle),
+                (5, 'Compress resources aboard', self.boosterCompressToggle),
                 (5, 'Receive fleet ore', self.receiveFleetOre),
                 (5, 'Accept compressed ore', self.receiveFleetAcceptCompressed),
                 (5, 'Accept uncompressed ore', self.receiveFleetAcceptUncompressed),
                 (5, 'Restock Heavy Water automatically', self.fuelToggle), (5, 'Fuel station', self.fuelStationEdit),
                 (5, 'Fuel source storage', self.fuelStorageEdit), (5, 'Restock below remaining core cycles', self.fuelReserve),
                 (5, 'Refill target in core cycles', self.fuelTarget), (5, 'Allow Heavy Water in cargo', self.fuelCargo),
-                (6, 'Ore handling', self.oreModeEdit), (6, 'Abandon jetcan', self.jettisonAbandon),
+                (6, 'Unload at station and return', self.boostUnloadToggle), (6, 'Ore handling', self.oreModeEdit), (6, 'Abandon jetcan', self.jettisonAbandon),
                 (6, 'Auto-stack ore hold', self.stackOreHold), (6, 'Auto-stack fleet hangar', self.stackFleetHangar),
                 (6, 'Ore hold trigger', self.haulThresholdEdit), (4, 'Destination station', self.stationEdit),
                 (4, 'Unload into', self.storageEdit), (7, 'Statistics', self.statsView),
@@ -2108,6 +2692,8 @@ def _am_build_window_class():
                 return
             entries = []
             for page, label, widget in self._settingIndex:
+                if widget in (self.stationEdit, self.storageEdit) and 6 in allowed:
+                    page = 6
                 if page not in allowed:
                     continue
                 if not self.PVEControlVisible(widget):
@@ -2125,6 +2711,7 @@ def _am_build_window_class():
             if not self.PVEControlVisible(node.setting):
                 return
             self.tabs.SelectByIdx(node.page)
+            self.RevealSetting(node.setting)
             self.searchHighlight.text = _am_tr('Found setting: %s', node.caption)
             self.searchHighlight.height = 26
 
@@ -2148,6 +2735,10 @@ def _am_build_window_class():
                 pass
 
         def PVEControlVisible(self, widget):
+            if widget is self.boostUnloadToggle:
+                return self._job == 'boosting'
+            if self._job == 'boosting' and widget in (self.oreModeEdit, self.jettisonAbandon, self.pickupStyle):
+                return False
             contexts = list(self.pveModePanels.values()) + [self._droneArrivalPanel, self._pveDronePanel, self._droneRatPanel]
             while widget is not None:
                 if any(widget is panel for panel in contexts):
@@ -2155,9 +2746,12 @@ def _am_build_window_class():
                 widget = getattr(widget, 'parent', None)
             return True
 
-        def SetNotice(self, message):
+        def SetNotice(self, message, warning=False):
+            self._noticeWarning = warning
+            self._orbitToken = None
             self.notice.text = message
             self.notice.hint = message
+            self.OrbitState()
 
         def LoadStorageChoice(self, widget, saved, value):
             if value and value.get('key') == saved:
@@ -2308,6 +2902,8 @@ def _am_build_window_class():
             if self._loading:
                 return
             destination._stationID = 0
+            if context == 'fuel':
+                self.ResetFuelStock()
             destination._stationResult = None
             destination._destinationSerial += 1
             destination.stationDetails.text = _am_tr('Station name changed. Click Find to resolve it.')
@@ -2346,6 +2942,7 @@ def _am_build_window_class():
                 ranked.sort()
                 destination._stationRows = [entry[3] for entry in ranked[:30]]
                 entries = [GetFromClass(Generic, {'label': text(row['name'] + ' | ' + row['systemName'] + ' / ' + row['regionName']), 'station': row, 'context': context, 'OnClick': self.SelectStation}) for row in destination._stationRows]
+                destination.stationResults.state = C.UI_NORMAL
                 destination.stationResults.Load(contentList=entries, noContentHint=_am_tr('No matching stations.'))
                 self.SetNotice(_am_tr('Select a station from the results.') if entries else _am_tr('No matching stations.'))
                 if response.get('moreStations') or localMore or len(ranked) > 30:
@@ -2363,8 +2960,11 @@ def _am_build_window_class():
         def SetStation(self, row, storage=None, context='ore'):
             destination = self.Destination(context)
             self._loading = True
+            destination.stationResults.state = C.UI_HIDDEN
             sameStation = destination._stationID == row['stationID']
             destination._stationID = row['stationID']
+            if context == 'fuel':
+                self.ResetFuelStock()
             destination._stationResult = row
             destination.stationEdit.SetValue(row['name'], docallback=False)
             destination.stationDetails.text = self.StationDescription(row)
@@ -2416,11 +3016,22 @@ def _am_build_window_class():
                 return
             self._busy = True
             serial = destination._destinationSerial
+            stationID = destination._stationID
+            fuel = context == 'fuel'
+            token = self._fuelReadSerial
+            def valid():
+                return (self.ValidCharacter() and serial == destination._destinationSerial and stationID == destination._stationID and
+                        (not fuel or token == self._fuelReadSerial and selected == (destination.storageEdit.GetValue() or '')))
             try:
-                selected = destination.storageEdit.GetValue()
-                response = self.Request('AutoMiningStorages', destination._stationID)
-                if serial != destination._destinationSerial:
+                selected = destination.storageEdit.GetValue() or ''
+                if fuel:
+                    self.fuelStock.text = _am_tr('Checking Heavy Water...')
+                    response = self.Request('AutoMiningStorages', stationID, selected)
+                else:
+                    response = self.Request('AutoMiningStorages', stationID)
+                if not valid():
                     return
+                original = selected
                 options = [(_am_storage_label(row['label']), row['key']) for row in response['storages']]
                 keys = [key for label, key in options]
                 # No silent fallback when a previously chosen container disappears.
@@ -2432,9 +3043,19 @@ def _am_build_window_class():
                 self._loading = True
                 destination.storageEdit.LoadOptions(options, select=selected)
                 self._loading = False
-                self.Changed()
+                if fuel:
+                    if original:
+                        self.ShowFuelStock(response.get('fuel'), stationID, original)
+                    else:
+                        self.ResetFuelStock()
+                if not fuel or selected != original:
+                    self.Changed()
             except Exception as error:
-                self.SetNotice(text(_am_status(error)))
+                if fuel:
+                    if self.ValidCharacter() and token == self._fuelReadSerial and serial == destination._destinationSerial:
+                        self.fuelStock.text = _am_tr('Storage refresh failed. Try again.')
+                else:
+                    self.SetNotice(text(_am_status(error)))
             finally:
                 self._loading = False
                 self._busy = False
@@ -2488,10 +3109,7 @@ def _am_build_window_class():
                 self._lastResponse = merged
                 if replaceDraft and not preserveJobDrafts:
                     self._jobDrafts = {}
-            status = ('<b>%s</b> - ' % _am_tr('ON' if response['enabled'] else 'OFF')) + text(_am_status(response['status']))
-            if self.statusLabel.text != status:
-                self.statusLabel.text = status
-                self.statusLabel.hint = status
+            self._orbitProblem = False
             self.stopFleetButton.state = C.UI_NORMAL if response.get('canStopFleet') else C.UI_HIDDEN
             allowed = bool(response.get('canStopFleet'))
             if self._canFleetCommand != allowed:
@@ -2532,17 +3150,18 @@ def _am_build_window_class():
                 self.RenderTransport(response['transport'] or {})
             if 'industrial' in response:
                 self.RenderIndustrial(response['industrial'] or {})
-            self.boosterCompressionStatus.text = text(_am_status(response.get('compressionStatus', ''))) if response.get('settings', {}).get('compress') else ''
+            self.boosterCompressionStatus.text = text(_am_status(response.get('compressionStatus', ''))) if saved.get('compress') else ''
             self.fleetFilterNotice.text = (_am_tr('Fleet order active: %s. Your personal filter stays saved.',
                 ', '.join(response['fleetFilter'])) if response.get('fleetFilter') is not None else '')
             self.fleetOreStatus.text = text(_am_status((response.get('fleetOre') or {}).get('status', 'Fleet ore collection is off.')))
             self.mineFleetOreStatus.text = self.fleetOreStatus.text
             oreHandling = response.get('oreHandling') or {}
-            if oreHandling.get('status'):
+            if oreHandling.get('status') and not trip.get('id') and saved.get('job') != 'boosting':
                 self.returnStatus.text = text(_am_status(oreHandling['status']))
             if 'catalog' in response:
                 self.LoadOreCatalog(response['catalog'])
             if not replaceDraft and (self._dirty or self._revision == response['revision']):
+                self.OrbitState()
                 return
             if replaceDraft or not self._dirty:
                 self._loading = True
@@ -2622,6 +3241,7 @@ def _am_build_window_class():
                 self.transportStationDetails.text = self.StationDescription(self._transportStationResult)
                 transportStorage = response.get('transportStorage')
                 self.LoadStorageChoice(self.transportStorageEdit, prefs.get('transportStorageKey', 'personal'), transportStorage)
+                self.boostUnloadToggle.SetChecked(prefs.get('boostUnload', False), report=False)
                 self.oreModeEdit.SelectItemByValue(prefs.get('oreMode', 'unload' if prefs.get('haulEnabled') else 'leave'))
                 self.UpdateOreModeHint()
                 self.jettisonAbandon.SetChecked(prefs.get('jettisonAbandon', False), report=False)
@@ -2640,6 +3260,7 @@ def _am_build_window_class():
                 self._fuelStationID = prefs.get('fuelStationID', 0)
                 self._fuelStationResult = self.LocalizeStationRow(response.get('fuelDestination'))
                 self._fuelDestinationSerial += 1
+                self.ResetFuelStock()
                 self.fuelStationEdit.SetValue((self._fuelStationResult or {}).get('name', ''), docallback=False)
                 self.fuelStationDetails.text = self.StationDescription(self._fuelStationResult)
                 fuelStorage = response.get('fuelStorage')
@@ -2655,15 +3276,18 @@ def _am_build_window_class():
                 self.stationDetails.text = self.StationDescription(self._stationResult)
                 savedStorage = response.get('storage')
                 self.LoadStorageChoice(self.storageEdit, prefs.get('storageKey', 'personal'), savedStorage)
+                self.UpdateOreModeHint()
                 self._loading = False
                 self._dirty = False
                 self.UpdatePriorityHint()
                 self.DrawLists()
+            self._orbitProblem = False
+            self.OrbitState()
 
         def Poll(self):
             while self.ValidCharacter():
                 _am_blue.pyos.synchro.SleepWallclock(2500)
-                if self.ValidCharacter() and not self._busy:
+                if self.ValidCharacter() and not self._busy and self._page != 'lyra':
                     self.Refresh(False)
                     self._statsTicks += 1
                     if self._page == 'statistics' and self._statsTicks % 2 == 0 and not self._statsSessions:
@@ -2679,10 +3303,12 @@ def _am_build_window_class():
                 response = self.Request('AutoMiningGetState', not bool(self._catalog), self._page, revision)
                 if self.ValidCharacter():
                     self.ShowResponse(response, replaceDraft and editSerial == self._editSerial)
+                    self._orbitHasReply = True
                     if replaceDraft and editSerial == self._editSerial:
-                        self.SetNotice(_am_tr('Settings loaded. Choose your ores and click Apply.'))
+                        self.SetNotice(_am_tr('Settings saved.'))
             except Exception as error:
                 if self.ValidCharacter():
+                    self._orbitProblem = True
                     self.SetNotice(text(_am_status(error)))
             finally:
                 self._busy = False
@@ -2713,10 +3339,24 @@ def _am_build_window_class():
 
         def UpdateOreModeHint(self):
             if hasattr(self, 'fleetHangarHint'):
-                visible = C.UI_NORMAL if self.oreModeEdit.GetValue() == 'fleetHangar' else C.UI_HIDDEN
+                boost = self._job == 'boosting'
+                unload = self._job in ('mining','boosting')
+                self.boostUnloadToggle.state = self.boostUnloadHint.state = C.UI_NORMAL if boost else C.UI_HIDDEN
+                self._miningActions.state = self.oreModeEdit.state = C.UI_HIDDEN if boost else C.UI_NORMAL
+                self._retreatLink.state = C.UI_NORMAL if unload else C.UI_HIDDEN
+                # One physical editor and one saved destination. Keep the existing
+                # retreat controls accessible to the jobs without an Unloading page.
+                host = self._returnColumn if unload else self._defenseColumn
+                if self._destinationEditor.parent is not host:
+                    self._destinationEditor.SetParent(host, 0)
+                self._retreatSummary.text = self.stationDetails.text + u'\n' + text(self.storageEdit.GetKey() or '')
+                self.pickupStyle.state = C.UI_NORMAL if self.oreModeEdit.GetValue() == 'pickup' else C.UI_HIDDEN
+                visible = C.UI_NORMAL if not boost and self.oreModeEdit.GetValue() == 'fleetHangar' else C.UI_HIDDEN
                 self.fleetHangarHint.state = self.mineFleetOreStatus.state = visible
                 for widget in (self.oreThresholdTitle, self.oreThresholdRow, self.oreThresholdHelp):
                     widget.state = C.UI_HIDDEN if visible == C.UI_NORMAL else C.UI_NORMAL
+                if boost:
+                    self.oreThresholdHelp.state = C.UI_HIDDEN
 
         def UpdatePriorityHint(self):
             if not hasattr(self, 'priorityHint'):
@@ -2733,6 +3373,11 @@ def _am_build_window_class():
                 description += _am_tr('\nVolume means remaining cubic metres, not ISK value.')
                 description += _am_tr('\nRequires an available Mining Surveyor or built-in equivalent. No scan required.')
             self.priorityHint.text = description
+            helper = getattr(self.orderEdit.parent, '_amHelp', None)
+            if helper:
+                helper.hint = description
+            if hasattr(self, '_targetRow'):
+                self._targetRow.height = 268
 
         def BuildOreFilter(self, filterPanel):
             filterActions = Container(parent=filterPanel, align=C.TOBOTTOM, height=42, padTop=6)
@@ -2747,7 +3392,7 @@ def _am_build_window_class():
             EveLabelSmall(parent=filterPanel, align=C.TOTOP, autoFitToText=True, padBottom=8,
                           text=text(_am_tr('Click a resource to include it. Click it again to remove it.\nSelect an entry in Mining order to move it up or down.')))
             picker = Container(parent=filterPanel, align=C.TOALL, padBottom=8)
-            leftHalf = Container(parent=picker, align=C.TOLEFT_PROP, width=0.70, padRight=20)
+            leftHalf = Container(parent=picker, align=C.TOLEFT_PROP, width=0.54 if self._orbitCommand else 0.70, padRight=18)
             available = Container(parent=leftHalf, align=C.TOALL, padRight=6)
             selected = Container(parent=picker, align=C.TOALL)
             self.availableLabel = EveLabelMedium(parent=available, align=C.TOTOP, height=24, text='Available ores')
@@ -2891,7 +3536,7 @@ def _am_build_window_class():
                          ratMiningGroupKey=self.ratMiningGroupEdit.GetValue() or '',
                          ratFighterGroupKey=self.ratFighterGroupEdit.GetValue() or '',
                          haulEnabled=self.oreModeEdit.GetValue() == 'unload', oreMode=self.oreModeEdit.GetValue(),
-                         haulThreshold=self.haulThresholdEdit.GetValue(), jettisonAbandon=bool(self.jettisonAbandon.GetValue()),
+                         boostUnload=bool(self.boostUnloadToggle.GetValue()), haulThreshold=self.haulThresholdEdit.GetValue(), jettisonAbandon=bool(self.jettisonAbandon.GetValue()),
                          stackOreHold=bool(self.stackOreHold.GetValue()), stackFleetHangar=bool(self.stackFleetHangar.GetValue()),
                          coreEnabled=bool(self.coreToggle.GetValue()), compressorEnabled=bool(self.compressorToggle.GetValue()),
                          receiveFleetOre=bool(self.receiveFleetOre.GetValue()),
@@ -2930,7 +3575,7 @@ def _am_build_window_class():
             editSerial = self._editSerial
             try:
                 prefs = self.ReadSettings()
-                if (self._job == 'mining' and prefs['haulEnabled'] or prefs['defenseEnabled']) and (not self._stationID or not self.storageEdit.GetValue()):
+                if (self._job == 'mining' and prefs['haulEnabled'] or self._job == 'boosting' and prefs['boostUnload'] or prefs['defenseEnabled']) and (not self._stationID or not self.storageEdit.GetValue()):
                     raise RuntimeError(_am_tr('Choose a station and unload storage before enabling hauling or Defense.'))
                 if self._job == 'hauling' and (start or self._savedJob == 'hauling' and self._enabled) and prefs['transportEnabled'] and (not self._transportStationID or not self.transportStorageEdit.GetValue()):
                     raise RuntimeError(_am_tr('Choose a transport station and unload storage before enabling Transport.'))
@@ -2962,6 +3607,7 @@ def _am_build_window_class():
                 return True
             except Exception as error:
                 if self.ValidCharacter():
+                    self._orbitProblem = True
                     self.SetNotice(text(_am_status(error)))
                 return False
             finally:
@@ -2977,6 +3623,7 @@ def _am_build_window_class():
                 self.SetNotice(_am_tr('AutoMining stopped.') if not response.get('enabled') else text(_am_status(response['message'])))
             except Exception as error:
                 if self.ValidCharacter():
+                    self._orbitProblem = True
                     self.SetNotice(text(_am_status(error)))
             finally:
                 self._busy = False
@@ -2993,6 +3640,7 @@ def _am_build_window_class():
         def Reload(self, *args):
             _am_uthread.new(self.Refresh, True)
 
+    AutoMiningWindow.OrbitWidgets = (Button, Checkbox, Combo, Field)
     return AutoMiningWindow
 
 
@@ -3001,6 +3649,8 @@ def _am_open_hud(self):
     try:
         if not getattr(session, 'charid', None):
             return
+        if globals().get('_am_language_ready'):
+            _am_language_ready()
         if _am_window_class is None:
             _am_window_class = _am_build_window_class()
         _am_window_class.Open()

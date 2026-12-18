@@ -1,0 +1,114 @@
+{
+  "amarr-sleep": {
+    "sha256": "add6be3228b1bc813836dd383de7950e3c827b0a505fb8fc941f879e6b9d6f0c",
+    "bytes": 73790
+  },
+  "amarr-wake": {
+    "sha256": "9edc538aabd243db8a91646824ed1ed6e49838a4067e7e64fa94f97bfe9184a6",
+    "bytes": 77911
+  },
+  "amarr-zz": {
+    "sha256": "6cf6d89d56f02fa7fe96369b62eeef6010cb1dbeada44f8697570069b2658be2",
+    "bytes": 2658
+  },
+  "amarr-awake": {
+    "sha256": "3ad6ea79cec4622452bad1b7bbff3ccd46f3d98703b804acf2a74fa37631163e",
+    "bytes": 75148
+  },
+  "amarr-sky": {
+    "sha256": "91884eb722551c60e989c9c8130dfcbc0b400ac80f3b49a884a6782a5b2702e0",
+    "bytes": 157702
+  },
+  "caldari-sleep": {
+    "sha256": "f7d5527d33c645be183c21d22fbb1918b72ad12a2d45fa81ee020283bab8e600",
+    "bytes": 71312
+  },
+  "caldari-wake": {
+    "sha256": "42733944ed7a9709166c7f8751147d1c3112d6e1c2755f92e45bf3b9e3fcdbfe",
+    "bytes": 75232
+  },
+  "caldari-zz": {
+    "sha256": "60198a9c2a907ca22fbc7930fae0b6380c90562f9026effe200eab74407ee64c",
+    "bytes": 2460
+  },
+  "caldari-awake": {
+    "sha256": "96af3c34d4ca7b74d344230eb798cd818e00e1c479301761bb9f933ee119c6e5",
+    "bytes": 72484
+  },
+  "caldari-sky": {
+    "sha256": "a26b6ece63a53a4160db5297e0f410e8f78094f50b96b469aae72de49335d91d",
+    "bytes": 149122
+  },
+  "gallente-sleep": {
+    "sha256": "e003f0d42e299838dabed34fa0ab44a3c616248b399267aa28696659c4a40fb5",
+    "bytes": 71038
+  },
+  "gallente-wake": {
+    "sha256": "77c00df6ee1bfcd281d9649aae2a98eba92fc5dd40ae19e21614e4ee4b738c45",
+    "bytes": 75175
+  },
+  "gallente-zz": {
+    "sha256": "a6cc6f36aa5f595f959ad9627cea55046a0f3f3aabd901ae2a5aec03e5a7188c",
+    "bytes": 2648
+  },
+  "gallente-awake": {
+    "sha256": "0f87a60b2fea6358344b72da474536e8f819238f402caf8d44d3890a6e1ab028",
+    "bytes": 72105
+  },
+  "gallente-sky": {
+    "sha256": "aeaa94f30415266f6f2ad4d512999567e20065b8a9f4553240b105962fdb7630",
+    "bytes": 141544
+  },
+  "minmatar-sleep": {
+    "sha256": "b424e98f3612b8b1e687d9cbe6110b00c9feb1040fbc47da8e0a4fd82c7234f4",
+    "bytes": 70247
+  },
+  "minmatar-wake": {
+    "sha256": "9a26b766cf0f104fcc070802bfc953d23afcb56160aedd93e38e975308725e2b",
+    "bytes": 74073
+  },
+  "minmatar-zz": {
+    "sha256": "b2573f9c442c0822551b82626ad24b07c395e4183a5a154b274c976e282db226",
+    "bytes": 2459
+  },
+  "minmatar-awake": {
+    "sha256": "79ecbb4e556239a04b02d5b1d8ff96dd48c1b476b445d30a06c43bae51b81701",
+    "bytes": 71171
+  },
+  "minmatar-sky": {
+    "sha256": "7a9ae5b270368c36315b306599b54bc1dd7ce56e3f21dbb79a20c73d6d939b5e",
+    "bytes": 156204
+  },
+  "opal-sleep": {
+    "sha256": "47903f11e95bade42f7a31a7358785a26c70d481d2dfec0975c710b26fa3ff61",
+    "bytes": 73345
+  },
+  "opal-wake": {
+    "sha256": "2e75db5ac083d5f84d4058512ab11203ab90d22017b132ed81455269e80305f7",
+    "bytes": 77606
+  },
+  "opal-zz": {
+    "sha256": "012bcd64806b292b302761d7004e6a7353db010d0ea6e2cfa4269aa60708ef4a",
+    "bytes": 2621
+  },
+  "opal-awake": {
+    "sha256": "1d06c8c27ca03bb002d408dd8aab9052f18c68b62a31910b04a751806d3348e3",
+    "bytes": 74711
+  },
+  "space-mining": {
+    "bytes": 309428,
+    "sha256": "cc26aa9fa8d3ef200083004eff6d5230fa2208d03e30282d5c84cc7971eff370"
+  },
+  "space-boosting": {
+    "bytes": 283782,
+    "sha256": "3119f1346f217924bfb0e8e8e12df6a3bc88dc6cf208f1b47df0546c4ec3ccf3"
+  },
+  "space-hauling": {
+    "bytes": 241281,
+    "sha256": "06b1dfb4dd83fe354c6024ff9a4ccd740865db4eeac6fe4974e5f5d41034b235"
+  },
+  "space-pve": {
+    "bytes": 372917,
+    "sha256": "79b18f8d65010a79c942e8a48c95a0a64500e60b981ee72744120798481b762c"
+  }
+}

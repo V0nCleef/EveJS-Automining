@@ -1,6 +1,6 @@
 # coding: utf-8
-# AutoMining HUD translations. Kept inside the login companion so each client
-# uses its own language; saved settings and wire values always remain English.
+# AutoMining HUD translations. Each client selects its own verified language.
+# Saved settings and wire values always remain English.
 import re as _am_re
 
 
@@ -47,6 +47,8 @@ _AM_MODE_NAMES = {
 
 
 _AM_ZH = {
+    'Draft': u'草稿',
+    'Saved job': u'已保存任务',
     'Approaching fleet booster for ore delivery.': u'正在接近舰队加成舰以交付矿石。',
     'Fleet Command': u'舰队指挥',
     'Connecting to AutoMining...': u'正在连接 AutoMining…',
@@ -421,6 +423,7 @@ _AM_ZH.update({
     'Industrial equipment is unavailable.': u'工业装备不可用。',
     'Choose a fuel station and source storage before enabling restocking.': u'开启补给前，请选择燃料站及来源仓库。',
     'Jettison is unavailable during travel or Defense.': u'航行或防御期间无法抛出。',
+    'Jettison requires a dedicated ore or mining hold.': u'抛出矿石需要专用的矿石舱或采矿舱。',
     'Invalid statistics request.': u'统计请求无效。',
     'Statistics are unavailable.': u'统计不可用。',
     'Invalid statistics history request.': u'统计历史请求无效。',
@@ -943,6 +946,28 @@ _AM_ZH.update({
     u"Refresh checks your drones in this ship's bay and under its control. If a saved group has no matches, close EVE and use Launcher Settings > Recover drone groups. Reopen EVE and refresh groups. If recovery cannot verify membership, regroup your drones in EVE.": u"\u5237\u65b0\u4f1a\u68c0\u67e5\u6b64\u8230\u65e0\u4eba\u673a\u8231\u5185\u548c\u7531\u5176\u63a7\u5236\u7684\u5df1\u65b9\u65e0\u4eba\u673a\u3002\u5982\u679c\u5df2\u4fdd\u5b58\u7684\u7ec4\u6ca1\u6709\u5339\u914d\u9879\uff0c\u8bf7\u5173\u95ed EVE\uff0c\u7136\u540e\u5728 Launcher \u4e2d\u9009\u62e9 Settings > Recover drone groups\u3002\u91cd\u65b0\u6253\u5f00 EVE \u5e76\u5237\u65b0\u7ec4\u3002\u5982\u679c\u65e0\u6cd5\u9a8c\u8bc1\u6210\u5458\u5f52\u5c5e\uff0c\u8bf7\u5728 EVE \u4e2d\u91cd\u65b0\u5206\u7ec4\u3002",
     u"Selected native drone group is unavailable. Refresh groups. If it is still missing, close EVE and use Launcher Settings > Recover drone groups.": u"\u6240\u9009\u539f\u751f\u65e0\u4eba\u673a\u7ec4\u4e0d\u53ef\u7528\u3002\u8bf7\u5237\u65b0\u7ec4\uff1b\u5982\u679c\u4ecd\u7136\u7f3a\u5931\uff0c\u8bf7\u5173\u95ed EVE\uff0c\u7136\u540e\u5728 Launcher \u4e2d\u9009\u62e9 Settings > Recover drone groups\u3002",
     u"The selected group has no owned drones in this ship's bay. Refresh groups. If it still has no matches, close EVE and use Launcher Settings > Recover drone groups. If recovery cannot verify membership, regroup your drones in EVE.": u"\u6240\u9009\u7ec4\u4e2d\u6ca1\u6709\u6b64\u8230\u65e0\u4eba\u673a\u8231\u5185\u7684\u5df1\u65b9\u65e0\u4eba\u673a\u3002\u8bf7\u5237\u65b0\u7ec4\uff1b\u5982\u679c\u4ecd\u65e0\u5339\u914d\u9879\uff0c\u8bf7\u5173\u95ed EVE\uff0c\u7136\u540e\u5728 Launcher \u4e2d\u9009\u62e9 Settings > Recover drone groups\u3002\u5982\u679c\u65e0\u6cd5\u9a8c\u8bc1\u6210\u5458\u5f52\u5c5e\uff0c\u8bf7\u5728 EVE \u4e2d\u91cd\u65b0\u5206\u7ec4\u3002",
+})
+
+_AM_ZH.update({
+    'When the ore hold fills': u'矿石舱装满时',
+    'Unload at station and return': u'在空间站卸货并返回',
+    'Ore hold only. The ship waits for the core cycle to finish.': u'仅限矿石舱。飞船会等工业核心完成当前周期。',
+    'Stacking': u'堆叠',
+    'Emergency retreat uses this station and storage. AutoMining stays off after unloading.': u'紧急撤退使用此空间站和仓库。卸货后自动采矿保持关闭。',
+    'Cycle fitted compressor': u'循环启动已装配的压缩器',
+    'Requires an active Industrial Core. Enables compression for the fleet.': u'需要启用工业核心。为舰队提供压缩服务。',
+    'Compress resources aboard': u'压缩船上资源',
+    'Uses an active compressor in range on your ship or a fleet ship.': u'使用范围内本舰或舰队成员的活动压缩器。',
+    'Refresh to check Heavy Water and withdrawal access.': u'刷新以检查重水库存和提取权限。',
+    'Storage refresh failed. Try again.': u'刷新仓库失败，请重试。',
+    'Storage unavailable. Check access or select another source.': u'仓库不可用。请检查权限或选择其他来源。',
+    'Withdrawal allowed': u'允许提取',
+    'No withdrawal permission': u'无提取权限',
+    'Withdrawal access unknown': u'提取权限未知',
+    'Heavy Water stock unknown': u'重水库存未知',
+    'Heavy Water: %s units': u'重水：%s 单位',
+    'Heavy Water: empty': u'重水：无库存',
+    'Checking Heavy Water...': u'正在检查重水…',
 })
 
 _AM_ZH_PATTERNS = [

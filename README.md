@@ -1,126 +1,162 @@
 # AutoMining for EveJS
 
-Automate mining, drone handling, fleet boosts, and hauling in your local EveJS world. [Get the latest release](https://github.com/V0nCleef/EveJS-Automining/releases/latest).
+Give each pilot a job in your local EveJS fleet. Mine ore, ice or gas, send a hauler for pickup, run mining boosts or keep a combat pilot on standby. **Lyra** can let you know when a pilot needs help or a delivery is complete.
 
-## Hauling with a Miasmos
+[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.43](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
 
-The standard **Miasmos** is supported by the **Hauling** job. AutoMining uses its
-native mining hold, including skill bonuses, rather than its small cargo hold.
-It does not need mining lasers, a fleet hangar or industrial command equipment.
+![AutoMining Jobs with Mining, Hauling, Boosting and PvE cards. Hauling is saved and Lyra is asleep.](screenshots/jobs.png)
 
-Select **Hauling**, enable **shared hauling**, choose the transport station and
-unload storage, then click **Start / Resume**. On the mining pilot, select
-**Ore handling → Request fleet pickup** and submit a pickup request. The shared
-pool assigns that request to an available hauler; it is not an automatic sweep
-of every unregistered jetcan in the system.
+**Already using AutoMining?** The four jobs still keep separate settings. In 1.2.43, use **Find a setting** to jump to a control or open **Lyra** to choose alerts. Pop-ups start **Off**.
 
-The ship must be your active ship and its native mining-hold capacity must be
-available. Special-edition hulls are distinct ship types; a similar name alone
-does not establish eligibility. If the standard Miasmos is rejected, include the
-AutoMining/EveJS versions, exact message and whether the pilot was docked.
-
-## Latest release: 1.2.39
-
-Reduces unnecessary background work while the AutoMining window is open.
-Routine refreshes update the visible panel and avoid repeatedly rebuilding
-hidden fleet, hauling, PVE and equipment views. Unsaved edits and Reload keep
-their existing behavior. Explicit destination/settings edits now also survive
-the first save after switching jobs.
-
-Thanks to **Scarlet Red** for reporting the recurring window-open hitches.
-Checked with local EveJS and the actual in-game window, including Miasmos
-Hauling recognition. See [1.2.39 validation](RELEASE-VALIDATION-1.2.39.md) for
-the measured scope and remaining playerbot/Docker gameplay limits.
-
-## Previous release: 1.2.38
-
-Fixes White Glaze and other ice being skipped by manual/automatic jettison and
-fleet-hangar transfers. Automatic full-hold handling now recognizes ice harvesters
-and a remaining hold fraction too small for a whole ice block. Raw/compressed
-preferences, capacity limits and native access checks still apply; normal ore
-behavior is preserved.
-
-Thanks to **gasStationGuy** for the clear report. Tested with raw/compressed
-White Glaze, Veldspar and Bistot. See [1.2.38 validation](RELEASE-VALIDATION-1.2.38.md)
-for automated coverage and limits.
-
-## Previous release: 1.2.37
-
-High-slot miners use native repeating cycles. Stopping one laser leaves it paused
-until Start / Resume. Other lasers can keep mining while a stopped module waits
-or an activation is retried. Existing target locks can be reused, including while
-a lock is pending.
-
-Credit to xrizonx for the mining controller and target planner changes in
-[PR #3](https://github.com/V0nCleef/EveJS-Automining/pull/3). The official
-integration follows the reviewed local trial, adapting those changes to upstream's
-existing jobs, fixed retry timings and configuration. The runtime files match
-the trial byte for byte.
-
-## Previous release: 1.2.36
-
-Adds reviewed compatibility with EveJS **261130.2** / EVE **24.02 build 3724492**,
-SDE **3720952**, retaining **261108.1**, **261115.2**, **261125.3** and **261126.2**.
-This resolves the compatibility warning and source rejection on the reviewed
-261130.2 server.
-
-The native mining bridge preserves receipt settlement, residue policy and
-cycle-keyed ledger entries. Unknown source edits remain refused. Client delivery,
-drone targeting, job logic and saved-state formats are unchanged.
-
-Windows Native qualification includes a fresh **10/10 GridCheck** scenario,
-native mining/drone yield and recall, neutral handling and precise retaliation,
-combat switching, a complete 1,000-unit station haul with server resume, and
-cold-restart persistence. The maintainer also confirmed basic in-game behavior.
-Full-feature graphical and fresh Docker/Linux gameplay acceptance are not claimed.
-See [release validation](RELEASE-VALIDATION-1.2.36.md) for tested scope and limits.
-The older acceptance notes below describe 1.2.30 and its original client build.
-
-Requires EveJS Launcher **1.0.86 or newer**. AutoMining supports mining, hauling,
-boosting and PVE jobs with Fleet Command, temporary orders, automatic drone
-handling, ore transport and pilot/fleet statistics.
-
-The retained EveJS **261115.2** behavior keeps native drone groups
-visible in arrival, rat-mining, rat-fighter and PVE selectors. Labels distinguish
-owned drones in your current ship, deployed drones, unmatched saved membership
-and membership that has not been checked. Refresh keeps your saved and unsaved
-choices, including missing and empty selections.
-
-If a saved group has no matches, refresh first. If it remains unmatched, **close
-EVE**, then use **Launcher Settings > Recover drone groups**. Reopen EVE and
-refresh groups. Recovery uses verified native preference history. If it cannot
-verify membership, group your current drones in EVE's Drones window.
-
-AutoMining preserves native group identities and does not guess memberships from
-group names or drone types. Already deployed groups remain visible without being
-relaunched or automatically adopted as managed drones. Launch still requires
-native membership, current ownership, your active ship and the existing server
-grant. Saved-state formats and the shared login-delivery runtime are unchanged.
+*These screenshots show an example pilot on a local Windows EveJS server. Open any image for a closer look. Alerts marked SAMPLE come from the in-game test button.*
 
 ## Install or update
 
-1. Close EVE and stop the server.
-2. In **Launcher → Mods**, use **Update** for an existing AutoMining install. For a new install, download the ZIP from the latest release and use **Add ZIP**.
-3. Restart the server and log in again. If you use Shared Mods, refresh the server profile so it uses the current mod entrypoint.
+Use **EveJS Launcher 2.0.0 or newer** with a matching EVE client. Choose the correct playthrough. Close the clients, stop Game and Market, then back up your save and mod settings.
 
-The mod manifest requires Launcher **1.0.86 or newer**. For the automatic managed Docker update to **1.2.38**, use a Launcher with [host-helper support introduced in 1.0.107](https://github.com/V0nCleef/evejs-launcher/releases/tag/v1.0.107), a stopped locally managed project, and the unmodified official **AutoMining 1.2.37** package.
+| Your setup | In Launcher → Mods |
+| --- | --- |
+| First install | Download `AutoMining-1.2.43.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
+| Native update from 1.2.39 | Choose **Check mod updates**, review AutoMining 1.2.43 and select **Update**. |
+| Managed Docker update from 1.2.39 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper code before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
 
-The separate AutoMining **Install/Recover** action migrates an archive companion
-to login delivery; **Recover drone groups** is the Launcher settings action for
-native group preferences. Existing ownership, hash and stopped-client checks apply.
-Native and Launcher-managed Docker delivery implementations remain available.
+Restart the server and log in again. Open **MODS → AutoMining** in game or type `!automining` in local chat. If you use Shared Mods, refresh the server profile after the update.
 
-## Historical validation: 1.2.30
+<details>
+<summary>Supported versions and a missing menu</summary>
 
-The user accepted the final Launcher 1.0.86 + AutoMining 1.2.30 pair with two real
-characters after generic group recovery. Offline checks cover ownership, group
-identity, all four selectors, login delivery, localisation and package updates.
-See [release validation](RELEASE-VALIDATION-1.2.30.md) for precise coverage/limits.
-The public ZIP preserves the accepted runtime byte-for-byte. Public packaging
-only removes private references from three documents and substitutes synthetic
-IDs in one test fixture. This repository's current validation record supersedes
-the ZIP's earlier candidate-status wording.
+The package lists EveJS **261130.2**, **261126.2**, **261125.3**, **261115.2** and **261108.1**. The screenshots use 261130.2 with EVE 24.02 build 3724492. The launcher offers Native and Docker Compose on Windows and Linux.
 
-No fresh Docker gameplay or broad fleet/hauling/rat-response soak is claimed.
-Historical validation records remain available. Developer fixture requirements
-are documented in tests/LOGIN-QUALIFICATION.md.
+If the menu is missing, check that AutoMining is enabled on the playthrough you launched. Restart Game and sign in again. If the server log reports an unsupported `miningRuntime.js`, check the installed EveJS files against the matching release. AutoMining leaves an unrecognized mining runtime alone.
+
+</details>
+
+## Your first mining run
+
+1. Fit a mining laser, fly to a belt and open **Jobs → Mining**. A Venture is a good starting ship.
+2. Keep **Lock targets automatically** on. Leave **Approach out-of-range ore** off if you want to stay put.
+3. In **Mining Filter**, choose what to mine. Put your first choice at the top or leave the filter empty for any compatible resource.
+4. Choose **Start / Resume**. Open **Statistics** to follow the run or **Stop** to pause it. Stopping one laser manually leaves that laser paused until you resume.
+
+![A Venture running two mining lasers in an asteroid belt](screenshots/venture.png)
+
+**Apply settings** saves your edits without starting a stopped job. **Reload** discards your draft. If you switch jobs, check the saved job and the draft before starting.
+
+<details>
+<summary>Choose targets, set priorities and use the surveyor</summary>
+
+Your resource order and ore grade come first. Within a grade, **Target priority** decides which rock to try. Volume priorities need a Mining Surveyor or a built-in equivalent. With approach enabled, the ship can move to a better target in the current belt.
+
+![Mining controls for target locks, approach, priority, survey and compression](screenshots/mining.png)
+
+Choose a resource to add or remove it. Select an entry on the right and use **Move up** or **Move down** to change its priority.
+
+![Mining Filter with the Veldspar group first and controls to change the order](screenshots/filter.png)
+
+</details>
+
+<details>
+<summary>Launch a drone group and set up an emergency retreat</summary>
+
+Create named groups in the ship's Drones window. In AutoMining, open **Drones → Refresh groups**, choose the group to launch and enable **Launch drones on arrival**. Use **Mining drones** for mining orders. For a rat response, choose both the group to recall and the fighter group to launch.
+
+![Drone groups for arrival, combat switching and recall before warp or docking](screenshots/drones.png)
+
+If a group stays empty after refreshing, check ownership and the active ship. Close EVE before using **Launcher → Settings → Recover drone groups**. If the launcher can't verify membership, rebuild the group in EVE.
+
+In Mining and Boosting, choose the station and storage under **Unloading**. Your retreat also uses that destination. Set shield and armor thresholds under **Defense**. **Armor retreat can leave drones behind.** It orders them home and warps immediately.
+
+
+
+</details>
+
+## Lyra and event pop-ups
+
+Click Lyra's portrait or the **Lyra** button. She sleeps when the job is idle. You can hide the portrait and still open her settings with the button.
+
+| Event pop-ups | What you see |
+| --- | --- |
+| **Off** | No AutoMining pop-ups. Normal job messages stay available. |
+| **Important only** | Emergency retreat and jobs that need attention. |
+| **Custom** | Choose any of ten events, including drone changes, jettison, fleet deliveries and PvE calls. |
+
+![Lyra in Custom mode with four routine notifications selected and controls for uniform, size, duration and motion](screenshots/lyra.png)
+
+Try **Sample event → Test pop-up** even with event alerts set to **Off**. Keep Lyra enabled for your pilot and AutoMining, and unmute the mod first. A sample leaves your ship and cargo alone. **Move Lyra** lets you drag her into place and **Save position**. Right-click her portrait or a pop-up to mute just AutoMining for this pilot.
+
+<details>
+<summary>See two sample alerts and choose a different uniform for each pilot</summary>
+
+| PvE reinforcement dispatch | Fleet hangar delivery |
+| --- | --- |
+| ![Sample alert when a pilot accepts a reinforcement call](screenshots/dispatch.png) | ![Sample alert after a fleet hangar delivery](screenshots/delivery.png) |
+
+**Uniform → Auto** follows the faction selected in the launcher when available. Otherwise Lyra follows the pilot's faction, with Opal as the fallback. Choose **Pilot faction** to ignore the launcher choice, or pick Amarr, Caldari, Gallente, Minmatar or Opal for that character.
+
+Lyra settings save immediately. If you also use NPC Market Buyers, both mods share her position, uniform, size, duration and motion on that character. Each mod has its own pop-up controls.
+
+</details>
+
+## Boosting and unloading
+
+**Boosters → Industrial Core** has two separate jobs. **Cycle fitted compressor** runs the module while the Industrial Core is active. **Compress resources aboard** uses an accessible compressor in range to compress eligible stacks on your ship.
+
+Under **Fuel restocking**, choose the station and storage, then select **Refresh storage**. Read the Heavy Water count and withdrawal access separately. The count covers direct stacks in the selected hangar or corporation division. It excludes containers.
+
+**Unloading → Unload at station and return** is optional for Boosting. Set the destination, storage and threshold. The trigger checks the dedicated mining or ore hold, excluding cargo and the fleet hangar. The booster waits for the core cycle to finish and checks the hold again before departing. Hauling keeps its own pickup and drop-off settings.
+
+## Ore handling and hauling
+
+Choose **Ore handling** to keep resources aboard, unload and return, fill a jetcan, request pickup or transfer to a booster. Set the hold percentage that triggers the action. **Jettison now** uses your saved settings, so apply any changes first.
+
+![The Venture's Ore handling panel and Lyra confirming a successful jettison in space](screenshots/jettison.png)
+
+*The Venture moved 471 units of ore into a private jetcan in this run. Lyra confirmed the transfer once.*
+
+<details>
+<summary>Why does Jettison now need a dedicated hold?</summary>
+
+AutoMining takes ore and ice from a dedicated ore or mining hold. A ship like the Vexor can mine into ordinary cargo, but AutoMining leaves that cargo aboard. An amber **!** explains the refusal.
+
+![Vexor showing the amber warning that jettison requires a dedicated ore or mining hold](screenshots/warning.png)
+
+</details>
+
+<details>
+<summary>Pair a miner with a Miasmos</summary>
+
+1. On the **hauler**, choose **Hauling → Enable shared hauling**. Select the transport station and storage, then choose **Start / Resume**. The standard Miasmos uses its mining hold.
+2. On the **miner**, choose **Mining → Ore handling → Request fleet pickup**. Apply the settings and start the job. Use **Request pickup now** for an immediate request.
+3. Check **Current job and queue** on the hauler. An available hauler takes the request. Loose cans without a request stay where they are.
+
+![Hauling controls with a transport destination, unload thresholds and the pickup queue](screenshots/hauling.png)
+
+</details>
+
+<details>
+<summary>Deliver ore and ice to a booster instead</summary>
+
+On the boosting pilot, open **Boosters → Fleet ore collection**, enable **Receive fleet ore** and select the forms you accept. On the miner, choose **Put into booster's fleet hangar**. Check fleet access and free space. White Glaze and other ice are eligible too.
+
+![Fleet ore collection controls for receiving compressed and uncompressed resources](screenshots/boosting.png)
+
+</details>
+
+## Fleet Command and PvE
+
+The **fleet boss** gets an extra **Fleet Command** window. Select pilots, then set a temporary mining order, filter or mining drone order. Use **Recall drones** to bring drones back or **Stop + recall drones** to stop the selected jobs too. Stopping or leaving the fleet restores the pilot's personal settings.
+
+![Fleet Command showing pilot selection, temporary mining orders, fleet actions and the order log](screenshots/fleet-command.png)
+
+<details>
+<summary>Set up a patrol, escort or standby pilot</summary>
+
+Choose **Jobs → PVE → Assignment**. Use **Belt patrol** to pick a belt, **Fleet escort** to follow a fleet, or **Reinforcement standby** to wait for a call. Check **Weapon range** and **Ammo** before starting. For a notification when the standby pilot answers, enable **PvE reinforcement dispatch** in Lyra's **Custom** list.
+
+![PvE assignment set to Belt patrol with belt search and standby availability](screenshots/pve.png)
+
+</details>
+
+## Help
+
+[Open an issue](https://github.com/V0nCleef/EveJS-Automining/issues/new) with your AutoMining and EveJS versions, launcher version, operating system, Native or Docker setup, ship, job and the exact message. Mention whether you were docked or in space. Crop out account details, chat and personal paths before attaching screenshots.

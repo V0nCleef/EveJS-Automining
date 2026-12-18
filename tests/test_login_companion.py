@@ -152,6 +152,42 @@ class Fixture:
 
 
 class LoginTests(unittest.TestCase):
+    def test_lyra_real_login_handler_and_pilot_change(self):
+        f=Fixture()
+        f.builtins.long=int
+        f.builtins.basestring=str
+        db={}
+        f.builtins.settings.char.ui=types.SimpleNamespace(Get=db.get,Set=db.__setitem__)
+        f.modules['blue'].os=types.SimpleNamespace(GetWallclockTimeNow=lambda:50000000)
+        subs=[]
+        f.AutoMiningLyraListen=lambda char,mask:subs.append((char,mask)) or mask
+        h=f.install();f.drain();f.change(42);f.drain()
+        self.assertTrue(h.usable())
+        self.assertIn(h,f.listeners['OnAutoMiningLyra'])
+        self.assertFalse(subs)
+        adapter=h.namespace['_am_lyra']
+        handle=adapter.handle
+        handle.prefs.save('mode','important')
+        f.drain();self.assertEqual(subs,[(42,3)])
+        def deliver(**kw):
+            event=dict(v=1,seq=1,pilot=42,key='retreat',detail='')
+            event.update(kw)
+            h.OnAutoMiningLyra(json.dumps(event))
+        for invalid in [dict(pilot=50),dict(seq=True),dict(seq=-1),dict(key='bogus'),dict(detail='data'),dict(extra=1)]:
+            deliver(**invalid)
+        self.assertIsNone(handle.service.card)
+        deliver(key='fleetApproach')
+        self.assertIsNone(handle.service.card)
+        deliver(seq=2);deliver(seq=2)
+        self.assertEqual(handle.service.card.event,'retreat')
+        self.assertFalse(handle.service.pending)
+        handle.prefs.save('mode','off')
+        self.assertIsNone(handle.service.card)
+        f.drain();self.assertEqual(subs[-1],(42,0))
+        f.change(None);f.drain()
+        self.assertFalse(handle.available)
+        self.assertFalse(hasattr(f.builtins,'_evejs_lyra_service_v1'))
+
     def setUp(self):
         self.environment = patch.dict(os.environ, {'AUTOMINING_CLIENT_DELIVERY': 'login-v1', 'AUTOMINING_PROFILE_SETTINGS': ''})
         self.environment.start()

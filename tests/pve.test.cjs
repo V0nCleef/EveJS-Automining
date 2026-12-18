@@ -1,6 +1,13 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {createPVE}=require("../lib/pve");
+test('Lyra belt notice waits for observed arrival',()=>{
+  const f=fixture(),seen=require('./support/lyra.cjs')(f.pilot1.session);
+  f.scene.systemID=299;f.pilot1.ship.grid='origin';f.tick();
+  f.scene.systemID=300;f.action('poll');seen();
+  f.pilot1.ship.grid='belt';f.action('poll');f.action('poll');seen('belt');
+});
+
 const {retreatReason}=require("../lib/defense");
 function fixture(options={}) {
   let time=100000,saveError="";

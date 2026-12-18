@@ -1,6 +1,14 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+test('Lyra distinguishes ore return, retreat and blocked storage',()=>{
+  const f=fixture(),normal=require('./support/lyra.cjs')(f.session);f.begin();normal('full');
+  const g=fixture(),urgent=require('./support/lyra.cjs')(g.session);
+  g.hauling.begin(g.session,g.s,g.scene,g.ship,{full:false,flagID:134},{retreat:true,layer:'shield'});urgent('retreat');
+  const h=fixture(),error=require('./support/lyra.cjs')(h.session);
+  h.destinations.storage=()=>{throw Error('blocked')};h.begin();error('stopped');
+});
+
 const { createHauling } = require("../lib/hauling");
 const { createController } = require("../lib/controller");
 const { createHaulDestinations } = require("../lib/haulDestinations");
@@ -54,6 +62,18 @@ test("full cycle requires confirmed dock and deposit before undock, then the ori
   f.ship.velocity = { x: 30, y: 0, z: 0 };
   assert.equal(f.action("position").atOrigin, true, "Resume while native Stop is still braking");
   f.action("complete"); assert.equal(f.s.haul, null); assert.equal(f.s.enabled, true); assert.equal(f.s.haulInterrupted, false);
+});
+
+test("booster confirms delivery and returns to the saved origin without reusing a stale full hold", () => {
+  const f = fixture();
+  Object.assign(f.s, { job:"boosting", haulEnabled:false, boostUnload:true, holdStatus:{full:true}, nextHaulCheck:99999 });
+  assert.equal(f.begin(),true); f.dock(); f.action("poll");
+  assert.throws(() => f.action("unloaded"),/Ore remains/);
+  f.deposit(); f.action("unloaded");
+  f.session.stationID=0; f.advance(100); f.action("poll"); f.advance(3500); f.action("poll");
+  f.action("poll"); assert.equal(f.action("position").atOrigin,true); f.action("complete");
+  assert.equal(f.s.job,"boosting"); assert.equal(f.s.enabled,true); assert.equal(f.s.haul,null);
+  assert.equal(f.s.nextHaulCheck,0); assert.equal(f.s.holdStatus,null);
 });
 
 test("Defense retreats without a full hold, unloads, and remains docked with AutoMining off", () => {

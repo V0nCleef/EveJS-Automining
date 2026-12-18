@@ -1,6 +1,13 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {createPVEDeployment}=require("../lib/pveDeployment");
+test("Lyra notifies only the docked responder assigned the incident",()=>{
+  const f=fixture(),seen=require('./support/lyra.cjs')(f.defender.session);
+  const miner=require('./support/lyra.cjs')(f.miner.session);
+  f.tick();f.call();f.call();seen();f.plan(f.defender,[300,302]);seen();
+  f.plan();seen('reinforcement');f.tick();seen('reinforcement');miner();
+});
+
 function fixture({accept=true,canUndock=()=>true}={}){
   let now=100000,next=100,participantsReads=0;const sessions=new Map(),states=new Map(),fleets=new Map(),membership=new Map(),calls=[];
   const links=new Map([[300,[301,303]],[301,[300,302]],[302,[301,304]],[303,[300,304]],[304,[303,302]]]);

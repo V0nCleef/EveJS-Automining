@@ -38,7 +38,7 @@ def _am_connect(self):
                     _am_transport_ready()
                 except Exception:
                     print('AUTOMINING_TRANSPORT:NOT_READY')
-            for ready_name in ('_am_fleet_management_ready', '_am_pve_ready'):
+            for ready_name in ('_am_fleet_management_ready', '_am_pve_ready', '_am_lyra_ready', '_am_language_ready'):
                 if globals().get(ready_name):
                     try:
                         globals()[ready_name]()

@@ -24,10 +24,50 @@ function fixture({ modules = [] } = {}) {
     destinations, null, null, { industrial, activity, oreHandling: ore });
   controller.snapshot(session); state.hudReady = true;
   controller.command(session, { action: "on" });
-  return { controller, session, ship, scene, calls, errors, get s() { return state; }, block: value => { blocked = value; },
+  return { controller, session, ship, scene, api, calls, errors, get s() { return state; }, block: value => { blocked = value; },
     visible: value => { visible = value; }, tick(at) { time = at; controller.tick(scene, at); assert.deepEqual(errors, []); },
     events: () => calls.filter(c => c[0] === "event").map(c => c[1]) };
 }
+test("booster without lasers waits for core release, then unloads only its dedicated full hold", () => {
+  for (const flagID of [134, 182]) {
+    const f = fixture();
+    Object.assign(f.s, { job:"boosting", coreEnabled:true, boostUnload:true, haulThreshold:87, oreMode:"leave",
+      haulEnabled:false, stationID:600, storageKey:"personal", haulClientReady:true, mineDrones:false });
+    const trips = [];
+    f.session.sendNotification = (name, channel, data) => { if (name === "OnAutoMiningHaul") trips.push(JSON.parse(data[0])); };
+    let full = false;
+    f.api.oreHold = (scene, ship, ores, now, threshold, withoutLasers) => {
+      assert.equal(threshold, 87); assert.equal(withoutLasers, true);
+      return { flagID, full, used:100 };
+    };
+    f.tick(1000); assert.equal(f.s.haul, null);
+    full=true; f.block(true); f.tick(7000);
+    assert.match(f.s.status, /core cycle/); assert.equal(trips.length, 0);
+    f.block(false); f.tick(9000);
+    assert.equal(trips.length, 1, f.s.status);
+    assert.equal(trips[0].purpose, "ore"); assert.equal(trips[0].flagID,flagID);
+    assert.equal(trips[0].station.stationID,600);
+    assert.equal(f.s.haul.phase,"outbound"); assert.equal(f.s.job, "boosting");
+  }
+});
+test("a transfer during the last core cycle cancels the booster trip and releases industrial automation", () => {
+  const f=fixture();
+  Object.assign(f.s,{job:"boosting",boostUnload:true,coreEnabled:true,stationID:600,haulClientReady:true});
+  let full=true;
+  f.api.oreHold=()=>({flagID:182,full});
+  f.block(true); f.tick(1000);
+  const prior=f.calls.filter(c=>c[0]==="resume").length;
+  assert.equal(f.s.boostUnloadWaiting,true);
+  full=false; f.block(false); f.tick(2500);
+  assert.equal(f.s.haul,null); assert.equal(f.s.boostUnloadWaiting,false);
+  assert.equal(f.calls.filter(c=>c[0]==="resume").length,prior+1);
+});
+test("inherited Mining unload choice cannot send a booster home", () => {
+  const f = fixture();
+  Object.assign(f.s, { job:"boosting", oreMode:"unload", haulEnabled:true, stationID:600, haulClientReady:true });
+  f.api.oreHold = () => ({flagID:182, full:true});
+  f.tick(1000); assert.equal(f.s.haul,null); assert.equal(f.s.enabled,true);
+});
 test("same-scene warp arrival resumes industrial latch using simulation time", () => {
   const f = fixture(); f.s.job = "boosting"; f.s.coreEnabled = true; f.ship.mode = "WARP"; f.tick(1000);
   const before = f.calls.filter(c => c[0] === "resume").length;
@@ -35,6 +75,32 @@ test("same-scene warp arrival resumes industrial latch using simulation time", (
   assert.equal(f.calls.filter(c => c[0] === "resume").length, before + 1);
   assert.equal(f.events().at(-1).key, "resumed");
   assert(f.calls.some(c => c[0] === "tick" && c[1] === 102000));
+});
+test("a ship ID is not a player session and a stale pilot cannot act on another ship", () => {
+  for (const kind of ["pseudo", "noSocket", "offline", "closed", "disconnected", "npc", "pilot", "character", "ship", "alias", "otherShip", "replacement"]) {
+    const f = fixture();
+    Object.assign(f.session, { socket: {}, _space: { shipID: 100 } });
+    Object.assign(f.ship, { session: f.session, characterID: 42, pilotCharacterID: 42 });
+    f.s.oreMode = "jettison";
+    if (kind === "pseudo") { delete f.session.socket; delete f.session.sendNotification; delete f.session.shipid; }
+    if (kind === "noSocket") delete f.session.socket;
+    if (kind === "alias") f.session.charid = 43;
+    if (kind === "otherShip") f.session.shipid = 101;
+    if (kind === "offline") f.session._abyssalOfflineSession = true;
+    if (kind === "closed") f.session.socket.destroyed = true;
+    if (kind === "disconnected") f.session._characterControlDisconnected = true;
+    if (kind === "npc") f.ship.nativeNpc = true;
+    if (kind === "pilot") f.ship.pilotCharacterID = 43;
+    if (kind === "character") f.ship.characterID = 43;
+    if (kind === "ship") f.session._space.shipID = 101;
+    if (kind === "replacement") f.ship.session = { ...f.session };
+    const count = f.calls.length;
+    f.tick(1000);
+    assert.equal(f.controller.clientReady(f.session, 1), false, kind);
+    assert.match(f.controller.command(f.session, { action: "on" }), /character session/, kind);
+    assert.throws(() => f.controller.jettison(f.session), /character session/, kind);
+    assert.equal(f.calls.length, count, kind);
+  }
 });
 test("Defense core waiting preserves danger and refreshes snapshot", () => {
   const f = fixture(); f.block(true); f.s.defenseEnabled = true; f.s.defenseShieldEnabled = true; f.s.defenseShieldThreshold = 30;
