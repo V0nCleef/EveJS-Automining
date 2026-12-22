@@ -18,7 +18,7 @@ const { SUPPORTED_HASH, supportsMiningSource, prepareMiningSource } = require(".
 const loginDelivery = require("./lib/loginDelivery");
 const { createStatistics } = require("./lib/statistics");
 const { createActivity } = require("./lib/activity");
-const { installManualModuleStops } = require("./lib/manualModules");
+const { installManualModuleStops, installManualDroneRecall } = require("./lib/manualModules");
 const { migrateState } = require("./lib/statePaths");
 const key = Symbol.for("evejs.automining.loader.v1");
 function canonical(file) { return process.platform === "win32" ? path.resolve(file).toLowerCase() : path.resolve(file); }
@@ -96,6 +96,7 @@ function install(root = path.resolve(__dirname, "../..")) {
     [canonical(path.join(root, "server/src/_secondary/chat/chatRuntime.js")), "plain"],
     [canonical(path.join(root, "server/src/services/mining/miningScanMgrService.js")), "scanService"],
     [canonical(path.join(root, "server/src/services/ship/beyonceService.js")), "movement"],
+    [canonical(path.join(root, "server/src/services/drone/entityService.js")), "droneCommands"],
     [canonical(path.join(root, "server/src/services/dogma/dogmaService.js")), "dogma"],
     [canonical(path.join(root, "server/src/services/mining/miningLedgerState.js")), "miningLedger"],
     ...(!combatAlreadyLoaded ? [[canonical(combatPath), "combatDamage"]] : []),
@@ -164,6 +165,12 @@ function install(root = path.resolve(__dirname, "../..")) {
     seen.add(exports);
     console.log("[AutoMining] Drone recall guard attached to warp and dock handlers.");
   }
+  function installRecall(Service) {
+    return installManualDroneRecall(Service, controller, () => loadNative("services/drone/droneRuntime.js"));
+  }
+  for (const mod of Object.values(require.cache)) {
+    if (targets.get(canonical(mod.filename)) === "droneCommands") installRecall(mod.exports);
+  }
   const previousCompile = Module.prototype._compile;
   Module.prototype._compile = function(content, filename) {
     if (canonical(filename) === canonical(miningPath)) {
@@ -177,6 +184,7 @@ function install(root = path.resolve(__dirname, "../..")) {
       installMovement(this.exports);
     }
     if (targets.get(canonical(filename)) === "dogma") installManualModuleStops(this.exports, controller);
+    if (targets.get(canonical(filename)) === "droneCommands") installRecall(this.exports);
     installStatistics(this.exports, targets.get(canonical(filename)));
     return result;
   };
@@ -204,6 +212,8 @@ function install(root = path.resolve(__dirname, "../..")) {
       installJobArtwork(exports, __dirname);
     } else if (target === "movement" && typeof exports === "function") {
       installMovement(exports);
+    } else if (target === "droneCommands" && typeof exports === "function") {
+      if (!installRecall(exports)) return exports;
     } else if (target === "dogma" && typeof exports === "function") {
       if (!installManualModuleStops(exports, controller)) return exports;
     } else if (target === "mining" && exports.__autoMiningBridge) {

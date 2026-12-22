@@ -701,7 +701,7 @@ def _am_build_window_class():
             self._lyraPanel = ScrollContainer(parent=panels, align=C.TOALL, state=C.UI_HIDDEN)
             main = miningPanel
             returnPanel, transfer = self.Columns(returnTab, 355)
-            Section(parent=returnPanel, text='When the ore hold fills')
+            self.holdHeading = Section(parent=returnPanel, text='When the ore hold fills')
             self.oreModeEdit = Combo(parent=returnPanel, align=C.TOTOP,
                 options=[('Leave aboard', 'leave'), ('Jettison ore', 'jettison'), ('Unload and return to mining', 'unload'), ('Request fleet pickup', 'pickup'), ("Put into booster's fleet hangar", 'fleetHangar')], select='leave', callback=self.Changed)
             self.boostUnloadToggle = Checkbox(parent=returnPanel, align=C.TOTOP, rowHeight=50,
@@ -805,7 +805,7 @@ def _am_build_window_class():
                 text='Rats detected: switch to fighter drones', checked=False, callback=self.Changed,
                 hint='Recall the selected mining group, launch the selected fighter group, then restore miners after rats leave the grid.')
             self._toggles['ratDefenseEnabled'].hint = _am_tr('The selected fighter group returns afterward, unless it is your standard arrival group.')
-            self.ratMiningGroupEdit = Combo(parent=Field(self._droneRatPanel, 'Mining group to recall / restore'), align=C.TOTOP, options=[('Choose a mining group', '')], select='', callback=self.Changed)
+            self.ratMiningGroupEdit = Combo(parent=Field(self._droneRatPanel, 'Mining group to recall / restore'), align=C.TOTOP, options=[('No mining group (fighters only)', '')], select='', callback=self.Changed)
             self.ratFighterGroupEdit = Combo(parent=Field(self._droneRatPanel, 'Fighter group to launch'), align=C.TOTOP, options=[('Choose a fighter group', '')], select='', callback=self.Changed)
             self.ratStatus = EveLabelSmall(parent=self._droneRatPanel, align=C.TOTOP, autoFitToText=True, padTop=8, text='Rat response is off.')
             defensePanel = retreat
@@ -2771,7 +2771,12 @@ def _am_build_window_class():
                 choices = list(options)
                 if value and value not in [key for label, key in choices]:
                     choices.insert(0, (_am_tr('Saved group unavailable - refresh or choose again'), value))
-                choices.insert(0, (_am_tr('Choose a drone group'), ''))
+                empty = 'Choose a drone group'
+                if widget is self.ratMiningGroupEdit and getattr(self, '_job', 'mining') == 'mining':
+                    empty = 'No mining group (fighters only)'
+                elif widget is self.ratFighterGroupEdit:
+                    empty = 'Choose a fighter group'
+                choices.insert(0, (_am_tr(empty), ''))
                 seen, unique = set(), []
                 for label, key in choices:
                     if key in seen:
@@ -3126,10 +3131,17 @@ def _am_build_window_class():
             self.boostStatus.text = text(_am_status(response.get('boostStatus', 'Automatic mining boosts are off.')))
             self.cancelReturn.state = C.UI_NORMAL if trip.get('id') else C.UI_HIDDEN
             hold = response.get('hold')
-            self.holdLabel.text = (_am_tr('Ore hold: %.1f / %.1f m3 (%.1f%%)', hold['used'], hold['capacity'], 100.0 * hold['used'] / hold['capacity'])) if hold and hold.get('capacity', 0) > 0 else _am_tr('Ore hold: waiting for ship data')
+            cargo = (hold or {}).get('flagID') == 5 or trip.get('flagID') == 5
+            self.holdHeading.text = unicode(_am_tr('When the cargo hold fills' if cargo else 'When the ore hold fills')).upper()
+            self.oreThresholdTitle.text = _am_tr('Cargo hold trigger' if cargo else 'Ore hold trigger')
             if hold and hold.get('capacity', 0) > 0:
+                caption = 'Cargo hold: %.1f / %.1f m3 (%.1f%%)' if cargo else 'Ore hold: %.1f / %.1f m3 (%.1f%%)'
+                self.holdLabel.text = _am_tr(caption, hold['used'], hold['capacity'], 100.0 * hold['used'] / hold['capacity'])
                 self.statsProgress.width = max(0.001, min(1.0, float(hold['used']) / hold['capacity']))
                 self.statsProgress.color = (0.8, 0.58, 0.25, 1) if self.statsProgress.width >= 0.95 else (0.28, 0.72, 0.8, 1)
+            else:
+                self.holdLabel.text = '' if cargo else _am_tr('Ore hold: waiting for ship data')
+                self.statsProgress.width = 0.001
             self._enabled = bool(response.get('enabled'))
             saved = ((self._lastResponse or response) if draft else response).get('settings') or {}
             miningOn = self._enabled and saved.get('job', 'mining') == 'mining'
@@ -3156,7 +3168,9 @@ def _am_build_window_class():
             self.fleetOreStatus.text = text(_am_status((response.get('fleetOre') or {}).get('status', 'Fleet ore collection is off.')))
             self.mineFleetOreStatus.text = self.fleetOreStatus.text
             oreHandling = response.get('oreHandling') or {}
-            if oreHandling.get('status') and not trip.get('id') and saved.get('job') != 'boosting':
+            if cargo and trip.get('cargoThreshold') and not (hold or {}).get('noMiningCargo'):
+                self.returnStatus.text = _am_tr('Unload at %s%%. Only ore and ice leave cargo.', trip['cargoThreshold'])
+            elif not cargo and oreHandling.get('status') and not trip.get('id') and saved.get('job') != 'boosting':
                 self.returnStatus.text = text(_am_status(oreHandling['status']))
             if 'catalog' in response:
                 self.LoadOreCatalog(response['catalog'])
@@ -3331,6 +3345,10 @@ def _am_build_window_class():
 
         def UpdateDroneJobControls(self):
             pve = self._job == 'pve'
+            ratHint = _am_tr('The selected fighter group returns afterward, unless it is your standard arrival group.')
+            if self._job == 'mining':
+                ratHint = _am_tr('Leave mining orders off for fighters only. Select miners to recall and restore them.') + u'\n' + ratHint
+            self._toggles['ratDefenseEnabled'].hint = ratHint
             self._droneArrivalPanel.state = self._droneRatPanel.state = C.UI_HIDDEN if pve else C.UI_NORMAL
             self._pveDronePanel.state = C.UI_NORMAL if pve else C.UI_HIDDEN
             # Group selection is configuration, including while docked or when
@@ -3587,9 +3605,15 @@ def _am_build_window_class():
                     raise RuntimeError(_am_tr('Select shield or armor for Defense.'))
                 if self._job != 'pve' and prefs['launchDrones'] and not prefs['droneGroupKey']:
                     raise RuntimeError(_am_tr('Select a drone group before enabling automatic launch.'))
-                if self._job != 'pve' and prefs['ratDefenseEnabled'] and (not prefs['ratFighterGroupKey'] or (self._job == 'mining' or self._job == 'boosting' and prefs['mineDrones']) and
-                        (not prefs['ratMiningGroupKey'] or prefs['ratMiningGroupKey'] == prefs['ratFighterGroupKey'])):
-                    raise RuntimeError(_am_tr('Select different mining and fighter groups for rat response.'))
+                if self._job != 'pve' and prefs['ratDefenseEnabled']:
+                    if not prefs['ratFighterGroupKey']:
+                        raise RuntimeError(_am_tr('Choose a fighter group'))
+                    miners = prefs['ratMiningGroupKey']
+                    if self._job == 'mining' and prefs['mineDrones'] and not miners:
+                        raise RuntimeError(_am_tr('Select a mining group or turn off automatic mining orders.'))
+                    if (self._job == 'mining' or self._job == 'boosting' and prefs['mineDrones']) and (
+                            miners == prefs['ratFighterGroupKey'] or not miners and prefs['mineDrones']):
+                        raise RuntimeError(_am_tr('Select different mining and fighter groups for rat response.'))
                 response = self.Request('AutoMiningSetSettings', _am_json.dumps({'settings': prefs, 'revision': self._revision, 'profileJob': self._job}))
                 editedDuringSave = editSerial != self._editSerial
                 self.ShowResponse(response, not editedDuringSave, preserveJobDrafts=True)

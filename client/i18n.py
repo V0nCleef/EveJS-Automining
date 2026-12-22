@@ -970,6 +970,24 @@ _AM_ZH.update({
     'Checking Heavy Water...': u'正在检查重水…',
 })
 
+_AM_ZH.update({
+    'When the cargo hold fills': u'货柜舱装满时',
+    'Cargo hold trigger': u'货柜舱触发阈值',
+    'Cargo hold: %.1f / %.1f m3 (%.1f%%)': u'货柜舱：%.1f / %.1f m3 (%.1f%%)',
+    'Unload at %s%%. Only ore and ice leave cargo.': u'达到 %s%% 时仅卸下货柜舱中的矿石和冰矿。',
+    'No ore or ice to unload. Other cargo stays aboard.': u'没有可卸下的矿石或冰矿。其他货物留在船上。',
+    'Only ore and ice will be unloaded from cargo.': u'仅卸下货柜舱中的矿石和冰矿。',
+    'Mining cargo changed during travel. The ship will stay docked.': u'途中货物发生变化。飞船将保持停靠。',
+    'Cannot verify the original mining mission. Return cancelled.': u'无法确认原采矿任务。已取消返回。',
+})
+
+_AM_ZH.update({
+    'No mining group (fighters only)': u'无采矿组（仅战斗无人机）',
+    'Drones recalled. Use Start / Resume or warp to another mining site.': u'已召回无人机。点击开始／继续，或跃迁至另一处采矿地点。',
+    'Leave mining orders off for fighters only. Select miners to recall and restore them.': u'仅使用战斗无人机时请关闭自动采矿指令。选择采矿组后可回收并重新放出采矿无人机。',
+    'Select a mining group or turn off automatic mining orders.': u'请选择采矿组或关闭自动采矿指令。',
+})
+
 _AM_ZH_PATTERNS = [
     (r'Armed - waiting for ore hold to reach (\d+)%.', u'已就绪：等待矿石舱达到 %s%%。'),
     (r'(\d+) mining drone\(s\) have orders\.', u'%s 架采矿无人机已收到指令。'),

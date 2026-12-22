@@ -2,6 +2,18 @@
 
 [Back to the guide](README.md) · [Release history](https://github.com/V0nCleef/EveJS-Automining/releases)
 
+## 1.2.46
+
+### Keep drones in the bay when you change your mind
+
+- Cancelling a queued warp or alignment now pauses automatic launches for 10 seconds. You can pick a new destination immediately.
+- Using **Return to Drone Bay** from the drone menu or **Ctrl+R** pauses automatic drone launches and orders, even if you only recall one drone. Use **Start / Resume** to resume at the same spot, or warp to a different belt or mining site with resources. Mission pockets with mineable rocks count.
+- **Rat response** can now use just a fighter group. Leave automatic mining orders off and select **No mining group (fighters only)**.
+
+### Unload ore from a cargo bay
+
+- On ships without a dedicated hold, including the Ibis, **Unload and return to mining** now tracks cargo space and unloads mined resources. Other cargo stays aboard. Ships with a dedicated hold still use it.
+
 ## 1.2.43
 
 ### Stay together between belts

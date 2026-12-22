@@ -37,6 +37,56 @@ function fixture() {
     missing() { available = false; }, advance(ms) { now += ms; } };
 }
 
+test("general cargo requires Mining unload, a verified ore list and unchanged stacks", () => {
+  const start = f => f.hauling.begin(f.session, f.s, f.scene, f.ship, {full:true, flagID:5});
+  for (const [job, oreMode] of [["boosting","unload"],["mining","jettison"],["mining","pickup"],["mining","leave"]]) {
+    const f = fixture();
+    Object.assign(f.s, {job, oreMode, boostUnload:true});
+    assert.equal(start(f),false); assert.deepEqual(f.notifications,[]);
+  }
+  const f = fixture();
+  f.s.oreMode = "unload";
+  f.destinations.miningCargo = () => [];
+  assert.equal(start(f),false); assert.equal(f.s.holdStatus.noMiningCargo,true);
+  const stack = {itemID:9, typeID:28617, quantity:1250};
+  f.destinations.miningCargo = () => [stack];
+  assert.equal(start(f),true); f.dock(); stack.typeID = 34;
+  assert.throws(() => f.action("poll"), /cargo changed/);
+  assert.equal(f.s.haul.phase,"outbound");
+  assert.throws(() => createHaulDestinations("").cargo(f.session,10,5), /resource selection/);
+});
+
+test("cargo trips unload only the approved items and reject missing station gains", () => {
+  const f = fixture();
+  f.s.oreMode = "unload";
+  f.destinations.miningCargo = f.destinations.cargo;
+  f.destinations.cargo = () => assert.fail("ordinary cargo must never be enumerated as a dedicated hold");
+  f.hauling.begin(f.session,f.s,f.scene,f.ship,{full:true,flagID:5});
+  f.dock();
+  assert.deepEqual(f.action("poll").items,[{itemID:9,typeID:100,quantity:500}]);
+  f.empty(); assert.throws(() => f.action("unloaded"),/confirm ore/);
+  f.deposit(); assert.equal(f.action("unloaded").phase,"undocking");
+});
+
+test("single-room mining returns use the original agent beacon once and verify the actual landing", () => {
+  const f = fixture(), site = {instanceID:21,siteID:80,systemID:30,roomKey:"room:42"};
+  f.s.oreMode = "unload";
+  f.s.miningAnchor = {systemID:30,x:1e10,y:0,z:0};
+  Object.assign(f.ship,{dungeonCurrentInstanceID:21,dungeonCurrentSiteID:80,dungeonCurrentRoomKey:"room:42"});
+  f.scene.staticEntitiesByID = new Map([[80,{itemID:80,kind:"missionSite",dungeonSiteInstanceID:21,position:{x:10,y:100,z:200}}]]);
+  f.destinations.miningSite = () => site;
+  f.space.warpToEntity = (_,id,options) => { f.moves.push([id,options.destinationStaticInstanceID]);return {success:true}; };
+  f.begin(); assert.equal(f.s.miningAnchor,null);
+  f.dock(); f.action("poll"); f.deposit(); f.action("unloaded");
+  delete f.ship.dungeonCurrentInstanceID;
+  f.ship.position = {x:1e9,y:0,z:0}; f.session.stationID=0;
+  f.advance(100); f.action("poll"); f.advance(3500); f.action("poll"); f.action("poll");
+  f.action("position"); f.action("position");
+  assert.deepEqual(f.moves,["reset",[80,21]]);
+  f.ship.dungeonCurrentInstanceID = 22;
+  assert.throws(()=>f.action("position"), /verify the original mining mission/);
+});
+
 test("full cycle requires confirmed dock and deposit before undock, then the origin area before resume", () => {
   const f = fixture(); f.begin();
   assert.equal(f.s.haul.phase, "outbound");

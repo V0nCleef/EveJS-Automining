@@ -85,6 +85,25 @@ class Fixture:
 
 
 class DroneLaunchTests(unittest.TestCase):
+    def test_defense_only_does_not_read_a_mining_group_and_reports_split_fighters(self):
+        f = Fixture(quantities=(3,))
+        f.groups = {('Defense', '456'): f.group}
+        queries, replies = [], []
+        f.controller.GetGroupByID = lambda k: queries.append(k) or f.groups.get(k)
+        f.remote.AutoMiningRatGroups = lambda body: replies.append(json.loads(body))
+        key = json.dumps(['Defense', '456'])
+        request = dict(characterID=42, shipID=10, nonce='once', miningKey='', fighterKey=key)
+        with patch.dict(sys.modules, f.modules):
+            f.scope['_am_rat_groups_work'](json.dumps(request))
+            self.assertEqual(queries, [('Defense', '456')])
+            self.assertEqual(replies, [dict(request, miningIDs=[], fighterIDs=[100])])
+            f.scope['_am_launch_drones_work'](json.dumps(dict(
+                characterID=42, shipID=10, id='defense', kind='ratFighters', groupKey=key)))
+        self.assertEqual(f.claims, ['defense'])
+        self.assertEqual(f.launches, [[100]])
+        self.assertEqual(sorted(f.result['ids']), [100, 1001, 1002])
+        self.assertTrue(all(k == ('Defense', '456') for k in queries))
+
     def test_lyra_launch_requires_new_visible_members(self):
         for kind,action in [('arrival','launch'),('ratFighters','swap'),('ratMiners','swap')]:
             f=Fixture()

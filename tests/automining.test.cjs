@@ -534,7 +534,7 @@ test("preferences survive a new store/login without enabling automation", () => 
     const controller = createController(() => null, () => null, console.error, store);
     assert.match(controller.command({ characterID: 42 }, parse("automining")), /OFF, furthest, filter: veldspar, scordite/);
     assert.deepEqual(store.get(43), { enabled: false, order: "nearest", ores: [], approach: false, compress: false, lock: true, survey: false, surveySeconds: 60,
-      haulEnabled: false, haulThreshold: 95, stationID: 0, storageKey: "personal", haulInterrupted: false, miningAnchor: null,
+      haulEnabled: false, boostUnload: false, haulThreshold: 95, stationID: 0, storageKey: "personal", haulInterrupted: false, miningAnchor: null,
       defenseEnabled: false, defenseShieldEnabled: true, defenseShieldThreshold: 30, defenseArmorEnabled: false, defenseArmorThreshold: 30,
       recallDrones: true, launchDrones: false, droneGroupKey: "",
       mineDrones: false, mineDroneOrder: "nearest", mineDroneMode: "spread",

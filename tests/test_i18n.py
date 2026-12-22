@@ -234,3 +234,10 @@ for language in ('de','fr','es','it','ru','zh','ja','ko'):
     value=bundle_scope['_am_tr']('Automatic range: %.0f m | Orbit setting: %.0f m | Weapons: %d',12000,8500,3)
     assert all(number in value for number in ('12000','8500','3'))
 print('PASS: escort idle/combat return explanation, highest-DPS range, requested orbit setting and idle status are complete in all nine emitted languages.')
+
+message='Drones recalled. Use Start / Resume or warp to another mining site.'
+for language in ('en','de','fr','es','it','ru','zh','ja','ko'):
+    bundle_scope['session'].languageID=language.upper()
+    value=bundle_scope['_am_status'](message)
+    assert value and (value==message)==(language=='en'),(language,value)
+print('PASS: manual drone recall hold in all nine emitted languages.')

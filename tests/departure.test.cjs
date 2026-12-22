@@ -434,6 +434,25 @@ test("a rat arriving while the other ship prepares cannot trigger fighter launch
   }
 });
 
+test("fleet warp cancelled between ticks protects the redirecting pilot while the other lands",async()=>{
+  for(const cancelled of [0,1]) {
+    const f=groupWarpFixture(null),p=f.pilots[cancelled],other=f.pilots[1-cancelled];
+    f.controller.tick(f.scene,1000);
+    assert.equal(f.messages.length,2);
+    const old=f.messages.find(m=>m.pilot===p);
+    assert.equal(await f.start(),"warping");
+    f.stop(p); f.queued.clear();
+    f.vessels.get(other).mode="WARP";
+    assert.throws(()=>f.controller.droneClaim(p,old.id),/no longer/);
+    f.controller.tick(f.scene,2000);
+    f.vessels.get(other).mode="STOP";
+    f.controller.tick(f.scene,4000);
+    assert.deepEqual(f.messages.slice(2).map(m=>m.characterID),[other.characterID]);
+    assert.equal(f.guard.pending(p),false);
+    assert.deepEqual(f.errors,[]);
+  }
+});
+
 test("overlapping fleet preparations release only their own pilot and ship holds",()=>{
   const f=groupWarpFixture(null),other={characterID:3,shipID:103};
   const first=f.guard.holdFleet(f.pilots);

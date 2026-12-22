@@ -136,6 +136,14 @@ class Fixture:
 
 
 class ClientTests(unittest.TestCase):
+    def test_ordinary_cargo_moves_only_the_approved_stack_to_personal_hangar(self):
+        f = Fixture(same_system=True, storage='personal')
+        f.trip.update(flagID=5, items=[dict(itemID=50, typeID=28617, quantity=1250)])
+        f.run()
+        self.assertEqual([x for x in f.events if x[0]=='transfer'], [('transfer', [50], 10, {'flag':4})])
+        self.assertIn(('rpc','complete'), f.events)
+        self.assertEqual(f.route, [999])
+
     def test_upwell_trip_uses_structure_location_for_route_and_unload(self):
         f = Fixture(structure=True)
         f.run()

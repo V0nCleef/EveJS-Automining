@@ -88,3 +88,22 @@ test("a new manual warp anchors the landing location before any automatic ore ap
   f.ship.position.x += 9000; f.tick(3000);
   assert.deepEqual(f.s.miningAnchor, { systemID: 30, x: 50000, y: 0, z: 0 });
 });
+
+test("the unloading panel never shows a previous ship's hold after switching hulls", () => {
+  const f = fixture();
+  f.s.holdStatus = { flagID: 5, capacity: 480, used: 479.5 };
+  assert.equal(f.controller.snapshot(f.session).hold.capacity, 480);
+  f.controller.command(f.session, { action: "off" });
+  f.session.stationID = 60002590;
+  f.session.shipID = 11;
+  f.scene.getShipEntityForSession = () => null;
+  assert.equal(f.controller.snapshot(f.session).hold, null);
+  const poll = { panel: "return", revision: f.controller.snapshot(f.session).revision };
+  assert.equal(f.controller.snapshot(f.session, poll).hold, null);
+  f.session.stationID = 0;
+  f.ship.itemID = 11;
+  f.scene.getShipEntityForSession = () => f.ship;
+  f.controller.command(f.session, { action: "on" });
+  f.s.holdStatus = { flagID: 5, capacity: 125, used: 75.9 };
+  assert.equal(f.controller.snapshot(f.session).hold.capacity, 125);
+});

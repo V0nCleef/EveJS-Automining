@@ -37,13 +37,18 @@ function load(diskSource) {
       if (id === './lib/catalog') return { createCatalog: () => ({}) };
       if (id === './lib/hud') return { installHUD() {} };
       if (id === './lib/haulDestinations') return { createHaulDestinations: () => ({}) };
-      if (id === './lib/departure') return { createNativeDeparture: () => ({}), installNavigation() {} };
+      if (id === './lib/departure') return { createNativeDeparture: () => ({}), createTransportArrival: () => ({}), installNavigation() {} };
+      if (id === './lib/jobArtwork') return { installJobArtwork() {} };
+      if (id === './lib/manualModules') return { installManualModuleStops() {} };
+      if (id === './lib/statePaths') return { migrateState: () => ({paths:{}}) };
+      if (id === './evejs-launcher.mod.json') return require(path.join(stage, 'evejs-launcher.mod.json'));
       if (id === './lib/commands') return {};
       if (id === './lib/statistics') return { createStatistics: () => ({ attachLedger: () => true }) };
       if (id === './lib/activity') return { createActivity: () => ({}) };
       throw Error(`Unexpected dependency ${id}`);
     },
   };
+  context.require.cache = {};
   vm.runInNewContext(fs.readFileSync(path.join(stage, 'loader.js'), 'utf8'), context);
   const miningPath = path.resolve(stage, '../../server/src/services/mining/miningRuntime.js');
   return { state, api: context.module.exports, hooked: Module.prototype._compile !== originalCompile,

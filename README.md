@@ -2,11 +2,11 @@
 
 Give each pilot a job in your local EveJS fleet. Mine ore, ice or gas, send a hauler for pickup, run mining boosts or keep a combat pilot on standby. **Lyra** can let you know when a pilot needs help or a delivery is complete.
 
-[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.43](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
+[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.46](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
 
 ![AutoMining Jobs with Mining, Hauling, Boosting and PvE cards. Hauling is saved and Lyra is asleep.](screenshots/jobs.png)
 
-**Already using AutoMining?** The four jobs still keep separate settings. In 1.2.43, use **Find a setting** to jump to a control or open **Lyra** to choose alerts. Pop-ups start **Off**.
+**Already using AutoMining?** In 1.2.46, manual drone recalls pause automatic launches. Choose **Start / Resume** to bring drones back out at the same site. The four jobs still keep separate settings.
 
 *These screenshots show an example pilot on a local Windows EveJS server. Open any image for a closer look. Alerts marked SAMPLE come from the in-game test button.*
 
@@ -16,9 +16,9 @@ Use **EveJS Launcher 2.0.0 or newer** with a matching EVE client. Choose the cor
 
 | Your setup | In Launcher → Mods |
 | --- | --- |
-| First install | Download `AutoMining-1.2.43.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
-| Native update from 1.2.39 | Choose **Check mod updates**, review AutoMining 1.2.43 and select **Update**. |
-| Managed Docker update from 1.2.39 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper code before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
+| First install | Download `AutoMining-1.2.46.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
+| Native update from 1.2.43 | Choose **Check mod updates**, review AutoMining 1.2.46 and select **Update**. |
+| Managed Docker update from 1.2.43 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper inputs before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
 
 Restart the server and log in again. Open **MODS → AutoMining** in game or type `!automining` in local chat. If you use Shared Mods, refresh the server profile after the update.
 
@@ -58,7 +58,15 @@ Choose a resource to add or remove it. Select an entry on the right and use **Mo
 <details>
 <summary>Launch a drone group and set up an emergency retreat</summary>
 
-Create named groups in the ship's Drones window. In AutoMining, open **Drones → Refresh groups**, choose the group to launch and enable **Launch drones on arrival**. Use **Mining drones** for mining orders. For a rat response, choose both the group to recall and the fighter group to launch.
+Create named groups in the ship's Drones window and use **Drones → Refresh groups** in AutoMining.
+
+If you cancel a warp while queued or aligning, AutoMining pauses automatic drone launches for 10 seconds so you can pick another destination. You can still recall drones, launch them manually or warp immediately. A completed warp resumes normal arrival checks.
+
+Use **Return to Drone Bay** from the drone menu or press **Ctrl+R**. Recalling even one drone pauses automatic launches and drone orders for this ship. Choose **Start / Resume** to resume here, or warp to a different mining site with resources. Mission pockets with mineable rocks count. Returning to the same field, docking, visiting a gate or warping to empty space keeps drones on hold. Automatic recalls and Return and Orbit leave this setting alone. The hold applies to the current ship and pilot session.
+
+For fighters only, leave **Launch drones on arrival** and automatic mining orders off. Enable **Rat response**, select **No mining group (fighters only)** and choose your fighter group. Apply settings. While Mining is running, fighters launch when belt rats appear and return after the grid clears.
+
+If you also use mining drones, select a separate mining group to recall before combat and restore afterward. Use **Mining drones** for mining orders. **Launch drones on arrival** is independent. If the fighter group is also your normal arrival group, it stays out after combat.
 
 ![Drone groups for arrival, combat switching and recall before warp or docking](screenshots/drones.png)
 

@@ -868,7 +868,19 @@
     "Heavy Water stock unknown",
     "Heavy Water: %s units",
     "Heavy Water: empty",
-    "Checking Heavy Water..."
+    "Checking Heavy Water...",
+    "When the cargo hold fills",
+    "Cargo hold trigger",
+    "Cargo hold: %.1f / %.1f m3 (%.1f%%)",
+    "Unload at %s%%. Only ore and ice leave cargo.",
+    "No ore or ice to unload. Other cargo stays aboard.",
+    "Only ore and ice will be unloaded from cargo.",
+    "Mining cargo changed during travel. The ship will stay docked.",
+    "Cannot verify the original mining mission. Return cancelled.",
+    "No mining group (fighters only)",
+    "Leave mining orders off for fighters only. Select miners to recall and restore them.",
+    "Select a mining group or turn off automatic mining orders.",
+    "Drones recalled. Use Start / Resume or warp to another mining site."
   ],
   "translations": {
     "de": [
@@ -1740,7 +1752,19 @@
       "Schwerwasserbestand unbekannt",
       "Schwerwasser: %s Einheiten",
       "Kein Schwerwasser",
-      "Schwerwasser wird geprüft ..."
+      "Schwerwasser wird geprüft ...",
+      "Wenn der Frachtraum voll wird",
+      "Ladegrenze",
+      "Frachtraum: %.1f / %.1f m3 (%.1f%%)",
+      "Bei %s%% nur Erz und Eis entladen.",
+      "Kein Erz oder Eis zum Entladen. Andere Fracht bleibt an Bord.",
+      "Nur Erz und Eis werden entladen.",
+      "Die Ladung hat sich unterwegs geändert. Das Schiff bleibt angedockt.",
+      "Bergbaumission nicht bestätigt. Rückkehr abgebrochen.",
+      "Keine Bergbaugruppe (nur Kampfdrohnen)",
+      "Für reine Kampfdrohnen die Bergbaubefehle ausschalten. Wähle eine Bergbaugruppe, um sie zurückzurufen und erneut zu starten.",
+      "Wähle eine Bergbaugruppe oder deaktiviere automatische Bergbaubefehle.",
+      "Drohnen zurückgerufen. Starten / Fortsetzen oder zu einem anderen Abbaugebiet warpen."
     ],
     "fr": [
       "Connexion à Minage automatique...",
@@ -2611,7 +2635,19 @@
       "Stock d’eau lourde inconnu",
       "Eau lourde : %s unités",
       "Eau lourde : stock épuisé",
-      "Vérification de l’eau lourde…"
+      "Vérification de l’eau lourde…",
+      "Quand la soute se remplit",
+      "Seuil de la soute",
+      "Soute : %.1f / %.1f m3 (%.1f%%)",
+      "Décharger à %s%%. Seuls le minerai et la glace quittent la soute.",
+      "Aucun minerai ni glace à décharger. Les autres objets restent à bord.",
+      "Seuls le minerai et la glace seront déchargés.",
+      "La cargaison a changé en route. Le vaisseau reste à quai.",
+      "Mission minière non confirmée. Retour annulé.",
+      "Aucun groupe minier (combat seul)",
+      "Pour le combat seul, désactivez les ordres de minage. Sélectionnez un groupe minier pour le rappeler puis le redéployer.",
+      "Sélectionnez un groupe minier ou désactivez les ordres de minage automatiques.",
+      "Drones rappelés. Démarrez ou reprenez ici, ou passez en warp vers un autre site minier."
     ],
     "es": [
       "Conectando a Minería automática...",
@@ -3482,7 +3518,19 @@
       "Cantidad de agua pesada desconocida",
       "Agua pesada: %s unidades",
       "Agua pesada: sin existencias",
-      "Comprobando agua pesada…"
+      "Comprobando agua pesada…",
+      "Al llenarse la bodega",
+      "Umbral de la bodega",
+      "Bodega: %.1f / %.1f m3 (%.1f%%)",
+      "Descargar al %s%%. Solo se descargan la mena y el hielo.",
+      "No hay mena ni hielo que descargar. El resto queda a bordo.",
+      "Solo se descargarán la mena y el hielo.",
+      "La carga ha cambiado durante el viaje. La nave seguirá atracada.",
+      "No se pudo verificar la misión minera. Regreso cancelado.",
+      "Sin grupo minero (solo combate)",
+      "Para usar solo drones de combate, desactiva las órdenes de minería. Elige un grupo minero para recuperarlo y volver a lanzarlo.",
+      "Elige un grupo minero o desactiva las órdenes automáticas de minería.",
+      "Drones retirados. Pulsa Iniciar / Reanudar o entra en warp a otra zona minera."
     ],
     "it": [
       "Connessione a Estrazione automatica...",
@@ -4353,7 +4401,19 @@
       "Scorte di acqua pesante sconosciute",
       "Acqua pesante: %s unità",
       "Acqua pesante esaurita",
-      "Verifica acqua pesante…"
+      "Verifica acqua pesante…",
+      "Quando la stiva si riempie",
+      "Soglia di carico",
+      "Stiva: %.1f / %.1f m3 (%.1f%%)",
+      "Scarica al %s%%. Solo minerali grezzi e ghiaccio.",
+      "Niente minerali grezzi o ghiaccio da scaricare. Il resto rimane a bordo.",
+      "Saranno scaricati solo minerali grezzi e ghiaccio.",
+      "Il carico è cambiato durante il viaggio. La nave resterà attraccata.",
+      "Missione mineraria non verificata. Rientro annullato.",
+      "Nessun gruppo minerario (solo combattimento)",
+      "Per usare solo droni da combattimento, disattiva gli ordini di estrazione. Scegli un gruppo minerario per richiamarlo e rilanciarlo.",
+      "Seleziona un gruppo minerario o disattiva gli ordini di estrazione automatici.",
+      "Droni richiamati. Avvia o riprendi qui oppure vai in warp verso un altro sito minerario."
     ],
     "ru": [
       "Подключение к Автодобыче...",
@@ -5224,7 +5284,19 @@
       "Запас тяжёлой воды неизвестен",
       "Тяжёлая вода: %s ед.",
       "Тяжёлой воды нет",
-      "Проверка запаса тяжёлой воды…"
+      "Проверка запаса тяжёлой воды…",
+      "Заполнение трюма",
+      "Порог загрузки трюма",
+      "Трюм: %.1f / %.1f м3 (%.1f%%)",
+      "При %s%% выгружать из трюма только руду и лёд.",
+      "Нет руды или льда для выгрузки. Остальной груз остаётся на борту.",
+      "Из трюма выгружаются только руда и лёд.",
+      "Груз изменился в пути. Корабль останется в доке.",
+      "Не удалось проверить задание по добыче. Возврат отменён.",
+      "Без добывающей группы (только боевые)",
+      "Если нужны только боевые дроны, отключите команды на добычу. Выберите добывающую группу, чтобы отзывать и снова выпускать её.",
+      "Выберите группу добывающих дронов или отключите автоматические команды на добычу.",
+      "Дроны отозваны. Нажмите «Запустить / Продолжить» или перейдите в варп к другому месту добычи."
     ],
     "ja": [
       "AutoMiningに接続中...",
@@ -6095,7 +6167,19 @@
       "重水の在庫不明",
       "重水：%s ユニット",
       "重水：在庫なし",
-      "重水を確認中…"
+      "重水を確認中…",
+      "カーゴホールドが満杯になったら",
+      "カーゴホールドのしきい値",
+      "カーゴホールド：%.1f / %.1f m3 (%.1f%%)",
+      "%s%% で鉱石とアイスのみを荷降ろしします。",
+      "荷降ろしできる鉱石やアイスがありません。他の貨物は船内に残ります。",
+      "鉱石とアイスのみを荷降ろしします。",
+      "移動中に積荷が変わりました。入港状態を維持します。",
+      "採掘ミッションを確認できません。帰還を中止しました。",
+      "採掘グループなし（戦闘のみ）",
+      "戦闘ドローンのみの場合は自動採掘指示をオフにします。採掘グループを選ぶと回収して再発進させます。",
+      "採掘グループを選択するか、自動採掘指示をオフにしてください。",
+      "回収しました。開始／再開を押すか、別の採掘サイトにワープしてください。"
     ],
     "ko": [
       "AutoMining에 연결 중...",
@@ -6966,7 +7050,19 @@
       "중수 재고 알 수 없음",
       "중수: %s개",
       "중수: 재고 없음",
-      "중수 확인 중…"
+      "중수 확인 중…",
+      "화물칸이 가득 차면",
+      "화물칸 기준치",
+      "화물칸: %.1f / %.1f m3 (%.1f%%)",
+      "%s%%에서 광석과 얼음만 하역합니다.",
+      "하역할 광석이나 얼음이 없습니다. 다른 화물은 그대로 유지됩니다.",
+      "광석과 얼음만 하역합니다.",
+      "이동 중 화물이 변경되었습니다. 도킹을 유지합니다.",
+      "채광 미션을 확인할 수 없어 복귀를 취소했습니다.",
+      "채굴 그룹 없음 (전투만)",
+      "전투 드론만 쓰려면 자동 채굴 명령을 끄세요. 채굴 그룹을 선택하면 회수 후 다시 출격시킵니다.",
+      "채굴 그룹을 선택하거나 자동 채굴 명령을 끄세요.",
+      "드론을 회수했습니다. 시작 / 재개를 누르거나 다른 채굴 지역으로 워프하세요."
     ],
     "zh": [
       "正在连接 AutoMining…",
@@ -7837,7 +7933,19 @@
       "重水库存未知",
       "重水：%s 单位",
       "重水：无库存",
-      "正在检查重水…"
+      "正在检查重水…",
+      "货柜舱装满时",
+      "货柜舱触发阈值",
+      "货柜舱：%.1f / %.1f m3 (%.1f%%)",
+      "达到 %s%% 时仅卸下货柜舱中的矿石和冰矿。",
+      "没有可卸下的矿石或冰矿。其他货物留在船上。",
+      "仅卸下货柜舱中的矿石和冰矿。",
+      "途中货物发生变化。飞船将保持停靠。",
+      "无法确认原采矿任务。已取消返回。",
+      "无采矿组（仅战斗无人机）",
+      "仅使用战斗无人机时请关闭自动采矿指令。选择采矿组后可回收并重新放出采矿无人机。",
+      "请选择采矿组或关闭自动采矿指令。",
+      "已召回无人机。点击开始／继续，或跃迁至另一处采矿地点。"
     ]
   }
 }

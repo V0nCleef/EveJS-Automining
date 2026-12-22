@@ -120,7 +120,7 @@ class _AutoMiningHaul(object):
                         if not self.valid():
                             raise RuntimeError('Return trip interrupted')
                         inventory.MultiAdd([item['itemID'] for item in trip['items']], self.ship, flag=dest['flagID'])
-                        # The server verifies empty hold AND gains in chosen storage.
+                        # The server checks the selected resources and the destination gains.
                         self.request('unloaded')
                     elif phase == 'resupplying':
                         self.routeArrived = True

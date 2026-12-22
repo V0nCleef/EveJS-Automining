@@ -257,6 +257,36 @@ assert 'unavailable' in w.droneGroupEdit.options[1][0]
 print('PASS: Drones tab, group selection, launch/recall settings, and missing-group draft preservation.')
 
 fighter_key=json.dumps(['Fighters','456'],separators=(',',':'))
+def check_fighter_only():
+    scope['_am_drone_groups']=lambda bay:[(fighter_key,'Fighters',1)]
+    w.RefreshDroneGroupsWork()
+    w._toggles['launchDrones'].SetChecked(False)
+    w._toggles['mineDrones'].SetChecked(False)
+    w.droneGroupEdit.SelectItemByValue('')
+    w._toggles['ratDefenseEnabled'].SetChecked(True)
+    w.ratMiningGroupEdit.SelectItemByValue('')
+    w.ratFighterGroupEdit.SelectItemByValue('')
+    w.Changed()
+    assert w.ratMiningGroupEdit.GetKey()=='No mining group (fighters only)'
+    before=len(calls)
+    assert not w.Save() and len(calls)==before and 'Choose a fighter group' in w.notice.text
+    w.ratFighterGroupEdit.SelectItemByValue(fighter_key)
+    w.ratMiningGroupEdit.SelectItemByValue(fighter_key)
+    assert not w.Save() and len(calls)==before
+    w.ratMiningGroupEdit.SelectItemByValue('')
+    w._toggles['mineDrones'].SetChecked(True)
+    assert not w.Save() and len(calls)==before and 'automatic mining orders' in w.notice.text
+    w._toggles['mineDrones'].SetChecked(False)
+    assert w.Save(),w.notice.text
+    assert state['settings']['ratDefenseEnabled'] and not state['settings']['ratMiningGroupKey']
+    assert state['settings']['ratFighterGroupKey']==fighter_key
+    w.Refresh(True);w.RefreshDroneGroupsWork()
+    assert w.ratFighterGroupEdit.GetValue()==fighter_key and not w.ratMiningGroupEdit.GetValue()
+    assert not w._toggles['launchDrones'].GetValue()
+    w._toggles['launchDrones'].SetChecked(True)
+    w.droneGroupEdit.SelectItemByValue(group_key)
+check_fighter_only()
+print('PASS: mining with only fighters, invalid selections, save, reload and group refresh.')
 scope['_am_drone_groups']=lambda bay:[(group_key,'Miners',2),(fighter_key,'Fighters',1)]
 w.RefreshDroneGroupsWork()
 w.ratMiningGroupEdit.SelectItemByValue(group_key)
@@ -316,6 +346,25 @@ session.languageID='EN'
 print('PASS: localized station lookup across eight non-English client languages, English fallback and stable station IDs.')
 
 quick=cls();quick.ApplyAttributes({});quick.Refresh(True)
+def cargo_readout():
+    window=cls();window.ApplyAttributes({});window.Refresh(True)
+    sample=dict(window._lastResponse,enabled=True,hauling=dict(phase='idle',cargoThreshold=95))
+    for language in ['de','fr','es','it','ru','zh','ja','ko','en']:
+        session.languageID=language.upper()
+        window.ShowResponse(dict(sample,hold=dict(flagID=5,capacity=125,used=75.9)))
+        assert window.holdLabel.text==scope['_am_tr']('Cargo hold: %.1f / %.1f m3 (%.1f%%)',75.9,125,60.72)
+        assert abs(window.statsProgress.width-.6072)<.00001
+        assert window.returnStatus.text==scope['_am_tr']('Unload at %s%%. Only ore and ice leave cargo.',95)
+        assert window.oreThresholdTitle.text==scope['_am_tr']('Cargo hold trigger')
+    assert '75.9 / 125.0' in window.holdLabel.text and '60.7%' in window.holdLabel.text
+    window.ShowResponse(dict(sample,hold=dict(flagID=5,capacity=125,used=125),hauling=dict(phase='outbound',id='active',flagID=5,status='Autopilot to unload station.')))
+    assert '100.0%' in window.holdLabel.text and window.returnStatus.text=='Autopilot to unload station.'
+    window.ShowResponse(dict(sample,hold=dict(flagID=134,capacity=5000,used=25),hauling=dict(phase='idle')))
+    assert window.holdLabel.text.startswith('Ore hold:') and window.oreThresholdTitle.text=='Ore hold trigger'
+    window.ShowResponse(dict(sample,hold=None,hauling=dict(phase='idle')))
+    assert 'waiting for ship data' in window.holdLabel.text and window.statsProgress.width==.001
+cargo_readout()
+print('PASS: cargo and dedicated hold HUD, trip priority, reset and nine languages.')
 hold_error = 'Jettison requires a dedicated ore or mining hold.'
 Remote.AutoMiningJettison = lambda self: json.dumps(dict(success=False, message=hold_error))
 for lang in ['de','fr','es','it','ru','zh','ja','ko','en']:
