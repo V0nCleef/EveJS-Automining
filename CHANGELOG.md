@@ -2,6 +2,11 @@
 
 [Back to the guide](README.md) · [Release history](https://github.com/V0nCleef/EveJS-Automining/releases)
 
+## 1.2.47
+
+- Restores AutoMining startup on Living Universe 261223.1 (bundle 32). LU handles its own NPC cargo saves and player mining transactions.
+- Install the matching launcher update first. Previously supported Classic and LU mining runtimes remain supported.
+
 ## 1.2.46
 
 ### Keep drones in the bay when you change your mind

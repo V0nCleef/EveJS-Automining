@@ -2,11 +2,11 @@
 
 Give each pilot a job in your local EveJS fleet. Mine ore, ice or gas, send a hauler for pickup, run mining boosts or keep a combat pilot on standby. **Lyra** can let you know when a pilot needs help or a delivery is complete.
 
-[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.46](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
+[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.47](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
 
 ![AutoMining Jobs with Mining, Hauling, Boosting and PvE cards. Hauling is saved and Lyra is asleep.](screenshots/jobs.png)
 
-**Already using AutoMining?** In 1.2.46, manual drone recalls pause automatic launches. Choose **Start / Resume** to bring drones back out at the same site. The four jobs still keep separate settings.
+**Already using AutoMining?** For Living Universe 261223.1, update the launcher first, then update AutoMining to 1.2.47. As of 1.2.46, manual drone recalls pause automatic launches. Choose **Start / Resume** to bring drones back out at the same site. The four jobs still keep separate settings.
 
 *These screenshots show an example pilot on a local Windows EveJS server. Open any image for a closer look. Alerts marked SAMPLE come from the in-game test button.*
 
@@ -16,9 +16,9 @@ Use **EveJS Launcher 2.0.0 or newer** with a matching EVE client. Choose the cor
 
 | Your setup | In Launcher → Mods |
 | --- | --- |
-| First install | Download `AutoMining-1.2.46.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
-| Native update from 1.2.43 | Choose **Check mod updates**, review AutoMining 1.2.46 and select **Update**. |
-| Managed Docker update from 1.2.43 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper inputs before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
+| First install | Download `AutoMining-1.2.47.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
+| Native update from 1.2.46 | Choose **Check mod updates**, review AutoMining 1.2.47 and select **Update**. |
+| Managed Docker update from 1.2.46 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper inputs before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
 
 Restart the server and log in again. Open **MODS → AutoMining** in game or type `!automining` in local chat. If you use Shared Mods, refresh the server profile after the update.
 
