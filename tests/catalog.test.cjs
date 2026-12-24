@@ -4,6 +4,23 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { createCatalog } = require("../lib/catalog");
 
+test("graded family picker keeps an exact base option with or without a native zero grade", () => {
+  const rows=["Plagioclase","Plagioclase IV-Grade","Dark Ochre","Dark Ochre II-Grade",
+    "Scordite","Scordite 0-Grade","Scordite III-Grade","Blue Ice","Blue Ice II-Grade",
+    "Orphan II-Grade","Solo","Compressed Solo III-Grade"].map((name,i)=>({
+    typeID:i+1,name,volume:0.1,kind:name.startsWith("Blue")?"ice":"ore"}));
+  const catalog=createCatalog("fixture",()=>({TABLE:{},readStaticRows:()=>rows,
+    isCompressedType:()=>false,classifyMiningMaterialType:t=>t}));
+  const bases=catalog().filter(t=>t.name.endsWith(" 0-Grade"));
+  assert.deepEqual(bases.map(t=>[t.name,t.typeID]),[["Blue Ice 0-Grade",8],["Dark Ochre 0-Grade",3],["Plagioclase 0-Grade",1],["Scordite 0-Grade",6]]);
+  const {matchesOre}=require("../lib/commands");
+  assert(matchesOre("Dark Ochre",["dark ochre 0-grade"]));
+  assert(matchesOre("Scordite",["scordite 0-grade"]));
+  assert(matchesOre("Scordite 0-Grade",["scordite 0-grade"]));
+  assert(!matchesOre("Dense Scordite",["scordite 0-grade"]));
+  assert(!matchesOre("Plagioclase III-Grade",["plagioclase 0-grade"]));
+});
+
 test("ore picker excludes all compressed products, including batch records missing native mappings", () => {
   const rows = [
     {typeID:1,name:"Veldspar",volume:0.1}, {typeID:2,name:"Dense Veldspar",volume:0.1},

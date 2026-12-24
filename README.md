@@ -2,11 +2,11 @@
 
 Give each pilot a job in your local EveJS fleet. Mine ore, ice or gas, send a hauler for pickup, run mining boosts or keep a combat pilot on standby. **Lyra** can let you know when a pilot needs help or a delivery is complete.
 
-[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.47](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
+[Download AutoMining](https://github.com/V0nCleef/EveJS-Automining/releases/latest) · [What's new in 1.2.49](CHANGELOG.md) · [EveJS Launcher](https://github.com/V0nCleef/evejs-launcher/releases/latest) · [Report a problem](https://github.com/V0nCleef/EveJS-Automining/issues)
 
 ![AutoMining Jobs with Mining, Hauling, Boosting and PvE cards. Hauling is saved and Lyra is asleep.](screenshots/jobs.png)
 
-**Already using AutoMining?** For Living Universe 261223.1, update the launcher first, then update AutoMining to 1.2.47. As of 1.2.46, manual drone recalls pause automatic launches. Choose **Start / Resume** to bring drones back out at the same site. The four jobs still keep separate settings.
+**Already using AutoMining?** For Living Universe 261223.1, update the launcher first, then update AutoMining to 1.2.49. As of 1.2.46, manual drone recalls pause automatic launches. Choose **Start / Resume** to bring drones back out at the same site. The four jobs still keep separate settings.
 
 *These screenshots show an example pilot on a local Windows EveJS server. Open any image for a closer look. Alerts marked SAMPLE come from the in-game test button.*
 
@@ -16,9 +16,9 @@ Use **EveJS Launcher 2.0.0 or newer** with a matching EVE client. Choose the cor
 
 | Your setup | In Launcher → Mods |
 | --- | --- |
-| First install | Download `AutoMining-1.2.47.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
-| Native update from 1.2.46 | Choose **Check mod updates**, review AutoMining 1.2.47 and select **Update**. |
-| Managed Docker update from 1.2.46 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper inputs before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
+| First install | Download `AutoMining-1.2.49.zip` from the release assets. Choose **Add ZIP**, review the package, enable AutoMining and apply the change. |
+| Native update from 1.2.47 | Choose **Check mod updates**, review AutoMining 1.2.49 and select **Update**. |
+| Managed Docker update from 1.2.47 | Stop the whole managed project. Choose **Check mod updates** and review the changed helper inputs before approving the update. If the launcher blocks it, keep your current installation and check the reason. |
 
 Restart the server and log in again. Open **MODS → AutoMining** in game or type `!automining` in local chat. If you use Shared Mods, refresh the server profile after the update.
 
@@ -48,6 +48,10 @@ If the menu is missing, check that AutoMining is enabled on the playthrough you 
 Your resource order and ore grade come first. Within a grade, **Target priority** decides which rock to try. Volume priorities need a Mining Surveyor or a built-in equivalent. With approach enabled, the ship can move to a better target in the current belt.
 
 ![Mining controls for target locks, approach, priority, survey and compression](screenshots/mining.png)
+
+Pick **Scordite (group)** for IV → III → II → base. Pick **Scordite** for base only. On **Mining → Laser targeting**, **Spread** (default) assigns separate rocks in filter and grade order. With one III and two II rocks in range, three lasers take III, II and II. Excess lasers can share. **Focus** puts compatible lasers on the same best asteroid. The mining drone setting stays independent.
+
+With **Approach out-of-range ore** on, Spread looks for a position that covers more separate rocks with the fitted lasers, then prefers better filter entries and grades. It can keep mining in transit. With approach off, only targets in range are used. With a filter active, AutoMining checks for better targets every five seconds. Native cycles can take time to finish.
 
 Choose a resource to add or remove it. Select an entry on the right and use **Move up** or **Move down** to change its priority.
 

@@ -165,6 +165,280 @@ test("barges arriving together claim separate local rocks, then share if only on
   assert.deepEqual(errors, []);
 });
 
+function pioneer(options = {}) {
+  const f = fixture(options);
+  f.ship.typeID = 89240;
+  for (const m of f.modules) m.range = m.snapshot.maxRangeMeters = 18000;
+  f.rocks.splice(0, f.rocks.length, ...[
+    ["Scordite",15000,600], ["Scordite",16000,500], ["Scordite III-Grade",17000,50],
+    ["Scordite III-Grade",17200,25], ["Scordite II-Grade",17500,400], ["Plagioclase IV-Grade",10000,999],
+  ].map(([name,distance,quantity],i) => ({name,distance,quantity,id:i+11,family:"ore",
+    state:{remainingQuantity:quantity,unitVolume:0.15}})));
+  f.command("automining scordite,plagioclase iv-grade,plagioclase iii-grade,plagioclase ii-grade,plagioclase,omber iv-grade,omber iii-grade,omber ii-grade,omber");
+  f.command("automining largest");
+  f.command("automining approach on");
+  f.command("automining on");
+  f.ids = () => [...f.ship.activeModuleEffects.values()].map(e => e.targetID).sort();
+  return f;
+}
+
+test("Pioneer spreads over the best distinct rocks before sharing", () => {
+  const f = pioneer();
+  f.tick();
+  assert.deepEqual(f.ids(),[13,14,15]);
+  for (const [gone,ids] of [[[2],[11,14,15]],[[3],[11,12,15]],[[4],[11,12,16]],[[0,1],[16,16,16]]]) {
+    f.finish();
+    for (const i of gone) f.rocks[i].quantity=0;
+    f.tick();
+    assert.deepEqual(f.ids(),ids);
+  }
+});
+
+test("Pioneer drops the lower priority base rock even when a second III enters later", () => {
+  const f = pioneer();
+  f.rocks[3].distance=19000;
+  f.rocks[4].distance=20000;
+  f.tick();
+  f.rocks[3].distance=17200;
+  f.tick(5000);
+  f.tick();
+  assert.deepEqual(f.ids(),[11,13,14]);
+});
+
+test("Pioneer rechecks reachable grades during repeat cycles without interrupting equal grades", () => {
+  const f = pioneer();
+  f.rocks[2].distance = f.rocks[3].distance = 19000;
+  f.rocks[4].distance = 19000;
+  f.rocks[5].distance = 19000;
+  f.command("automining approach off");
+  f.tick();
+  assert.deepEqual(f.ids(),[11,11,12]);
+  f.rocks[2].distance=17000;
+  f.rocks[3].distance=17200;
+  for (let i=0;i<4;i++) f.tick();
+  assert.equal(f.stats.discoveries,1);
+  f.tick(); f.tick();
+  assert.deepEqual(f.ids(),[11,13,14]);
+  f.rocks[3].state.remainingQuantity=9999;
+  f.tick(5000);
+  assert.equal(f.stopped.length,2);
+  assert.deepEqual(f.ids(),[11,13,14]);
+});
+
+test("Pioneer honours per-laser range, manual locks and player cycles", () => {
+  const f = pioneer();
+  f.command("automining approach off");
+  f.modules[0].range=16000;
+  f.tick();
+  assert.deepEqual(f.ids(),[11,13,14]);
+  const g = pioneer();
+  g.command("automining lock off");
+  g.ship.lockedTargets.set(11,{});
+  g.tick();
+  assert.deepEqual(g.ids(),[11,11,11]);
+  const h = pioneer();
+  h.ship.lockedTargets.set(11,{});
+  h.ship.activeModuleEffects.set(1,{targetID:11});
+  h.tick(); h.tick(5000);
+  assert.deepEqual(h.ids(),[11,13,14]);
+  assert.deepEqual(h.stopped,[]);
+});
+
+test("Pioneer promotes once through deferred stops and pending locks without losing manual locks", () => {
+  const f=pioneer({pending:true,deferred:true});
+  f.ship.lockedTargets.set(99,{});
+  f.command("automining approach off");
+  f.tick(); f.lock(); f.tick();
+  assert.deepEqual(f.ids(),[13,14,15]);
+  f.rocks.push({id:17,name:"Scordite IV-Grade",distance:17999,quantity:10,family:"ore"});
+  f.tick(5000); f.tick(5000);
+  assert.equal(f.stopped.length,1);
+  assert.deepEqual(f.ids(),[13,14,15]);
+  f.finish(); f.tick(); f.lock(); f.tick();
+  assert.deepEqual(f.ids(),[13,14,17]);
+  assert(f.ship.lockedTargets.has(99));
+  assert.deepEqual([...f.ship.lockedTargets.keys()].sort(),[13,14,17,99]);
+});
+
+test("Pioneer fleet filter honours group grade and restores the personal order", () => {
+  let now=10000;
+  const leader={characterID:1,socket:{}},sessions=new Map([[1,leader]]);
+  const fleet={fleetID:99,members:new Map([[1,{}],[42,{}]])};
+  const f=pioneer({extensions:{now:()=>now,getFleet:()=>fleet,getSession:id=>sessions.get(id),
+    isFleetBoss:(_,id)=>id===1,catalog:()=>[{name:"Plagioclase"},{name:"Scordite"}]}});
+  sessions.set(42,f.session);
+  f.tick();
+  assert.deepEqual(f.ids(),[13,14,15]);
+  const apply=(action,extra={})=>f.controller.fleetCommand.action(leader,{action,pilots:[42],...extra});
+  apply("filter",{ores:["plagioclase"]}); f.tick(); f.tick();
+  assert.deepEqual(f.ids(),[16,16,16]);
+  assert.equal(f.controller.snapshot(f.session).settings.ores.length,9);
+  now+=2000; apply("restore"); f.tick(); f.tick();
+  assert.deepEqual(f.ids(),[13,14,15]);
+});
+
+function setLaserMode(f,laserMode,mineDroneMode="spread") {
+  const snapshot=f.controller.snapshot(f.session);
+  f.controller.applySettings(f.session, JSON.stringify({revision:snapshot.revision,
+    settings:{...snapshot.settings,laserMode,mineDroneMode}}));
+}
+
+function cluster(count=3, options={}) {
+  const f=pioneer({count,...options});
+  f.command("automining plagioclase");
+  Object.assign(f.ship,{mode:"STOP",radius:40,position:{x:1e12,y:-1e12,z:2e12}});
+  const origin={...f.ship.position};
+  f.rocks.length=0;
+  f.add=(grade,x,y=0,z=0,quantity=10)=>{
+    const id=11+f.rocks.length;
+    const entity={radius:60,position:{x:origin.x+x,y:origin.y+y,z:origin.z+z}};
+    f.rocks.push({id,entity,name:"Plagioclase"+(grade?" "+grade+"-Grade":""),quantity,family:"ore",
+      state:{remainingQuantity:quantity,unitVolume:0.35}});
+  };
+  f.move=point=>{
+    f.ship.position=point;
+    for (const rock of f.rocks) {
+      const p=rock.entity.position;
+      rock.distance=Math.max(0,Math.hypot(p.x-point.x,p.y-point.y,p.z-point.z)-100);
+    }
+  };
+  f.points=[];
+  f.scene.gotoPoint=(_,point)=>{
+    f.points.push(point); f.ship.mode="GOTO"; f.ship.targetPoint={...point}; return true;
+  };
+  f.start=()=>{f.move(origin);f.tick();};
+  f.arrive=()=>{f.move(f.points.at(-1));f.tick();f.tick();};
+  return f;
+}
+
+test("Pioneer Plagioclase III plus two separate IIs, Focus and Spread independent of drones",()=>{
+  const f=cluster();
+  f.add("III",12100); f.add("II",8275,0,0,5); f.add("II",9763,0,0,200);
+  f.add("II",11100,0,0,300); f.add("",3100,0,0,8000);
+  f.start();
+  assert.deepEqual(f.ids(),[11,13,14]);
+  assert.equal(f.points.length,0);
+  assert.equal(f.controller.snapshot(f.session).settings.laserMode,"spread");
+  setLaserMode(f,"focus"); f.tick(); f.tick();
+  assert.deepEqual(f.ids(),[11,11,11]);
+  assert.equal(f.controller.snapshot(f.session).settings.mineDroneMode,"spread");
+  assert.throws(()=>setLaserMode(f,"bogus"),/Invalid/);
+  setLaserMode(f,"spread","focus"); f.tick(); f.tick();
+  assert.deepEqual(f.ids(),[11,13,14]);
+  assert.equal(f.controller.snapshot(f.session).settings.mineDroneMode,"focus");
+  assert.equal(f.controller.snapshot(f.session).settings.laserMode,"spread");
+});
+
+test("common firing region for mixed 3D ranges keeps mining in transit and stops there",()=>{
+  const f=cluster();
+  f.modules[0].range=f.modules[0].snapshot.maxRangeMeters=14000;
+  f.add("III",10000,0,0); f.add("II",29000,4000,2000); f.add("II",28000,-2000,-5000);
+  f.start();
+  assert.equal(f.points.length,1); assert.equal(f.ids().length,3);
+  assert.deepEqual(f.ids(),[11,11,11]);
+  f.tick();assert.equal(f.points.length,1);
+  f.arrive();
+  assert.deepEqual(f.ids(),[11,12,13]);
+  assert.equal(f.ship.mode,"STOP");
+  f.tick(5000); assert.equal(f.points.length,1);
+  assert(f.started.every(([id,target])=>f.rocks[target-11].distance<=f.modules[id-1].range));
+});
+
+test("approach respects off, pending warp, manual course and lock-only settings",()=>{
+  for (const mode of ["off","warp","manual","locks","hold"]) {
+    const f=cluster();
+    f.add("III",12000);f.add("II",24000);f.add("II",22000);
+    if(mode==="off") f.command("automining approach off");
+    if(mode==="warp") f.ship.pendingWarp={};
+    if(mode==="locks"){ f.ship.lockedTargets.set(11,{}); f.command("automining lock off"); }
+    if(mode==="hold") f.setFree(false);
+    f.start();
+    if(mode==="manual"){
+      assert.equal(f.points.length,1);
+      const manual={x:1,y:2,z:3}; f.ship.targetPoint=manual; f.tick(); f.tick(5000);
+      assert.equal(f.ship.targetPoint,manual); assert.equal(f.ship.mode,"GOTO");
+      assert.match(f.command("automining"),/Approach OFF/);assert.equal(f.points.length,1);
+    } else {
+      assert.equal(f.points.length,0);
+      assert.deepEqual(f.ids(),mode==="warp" || mode==="hold"?[]:[11,11,11]);
+    }
+  }
+});
+
+test("spread fits 1 through 8 lasers and uses the next listed grade before sharing",()=>{
+  for(let n=1;n<=8;n++){
+    const f=cluster(n);
+    for(let i=0;i<8;i++) f.add(i===0?"III":i<5?"II":"",10500+i*500);
+    f.start(); f.tick(5000);
+    assert.deepEqual(f.ids(),Array.from({length:n},(_,i)=>11+i));
+    assert.deepEqual(f.stopped,[]);
+  }
+});
+
+test("a reachable cluster beats an isolated single rock; depletion aborts only our movement",()=>{
+  const f=cluster();
+  f.add("III",-60000); f.add("II",21000); f.add("II",23000); f.add("",25000);
+  f.start();assert.equal(f.points.length,1);assert(f.points[0].x>f.ship.position.x);
+  f.arrive();assert.deepEqual(f.ids(),[12,13,14]);
+  f.tick(5000);assert.equal(f.points.length,1);
+  const g=cluster();
+  g.add("III",8000);g.add("II",25000);
+  g.start(); g.rocks[1].quantity=0;g.tick();
+  assert.equal(g.ship.mode,"STOP"); assert.equal(g.points.length,1);
+});
+
+test("Spread takes a nearby equal-grade formation over a long flight for volume alone",()=>{
+  const f=cluster();
+  for (const x of [80000,84000,88000]) f.add("II",x,0,0,10000);
+  for (const x of [12000,15000,23000]) f.add("II",x);
+  f.start();
+  assert.equal(f.points.length,1); assert(f.points[0].x-f.ship.position.x<7000);
+  f.arrive();
+  assert.deepEqual(f.ids(),[14,15,16]);
+});
+
+test("Focus follows a superior grade during repeats and releases only its own approach",()=>{
+  const f=cluster();
+  f.add("II",10000);f.add("II",12000);
+  setLaserMode(f,"focus");
+  f.start(); assert.deepEqual(f.ids(),[11,11,11]);
+  f.add("III",27000); f.move(f.ship.position); f.tick(5000);
+  assert.deepEqual(f.approaches,[[13,16200]]);
+  f.move({...f.ship.position,x:f.ship.position.x+10500});
+  f.tick(); f.tick();
+  assert.equal(f.ship.mode,"STOP"); assert.deepEqual(f.ids(),[13,13,13]);
+});
+
+test("Spread moves a shorter laser into range when only one rock remains",()=>{
+  const f=cluster();
+  f.add("III",15000);
+  f.modules[2].range=f.modules[2].snapshot.maxRangeMeters=8000;
+  f.start();
+  assert.equal(f.points.length,1); assert.equal(f.ids().length,2);
+  f.arrive();
+  assert.deepEqual(f.ids(),[11,11,11]);
+});
+
+test("a full rack of owned locks allows a higher-grade replacement",()=>{
+  const f=cluster(3,{cap:3});
+  f.add("III",8000);f.add("II",9000);f.add("",10000);
+  f.start(); assert.deepEqual(f.ids(),[11,12,13]);
+  f.add("II",10500);f.move(f.ship.position);
+  for(let i=0;i<5;i++) f.tick(5000);
+  assert.deepEqual(f.ids(),[11,12,14]);
+  assert.equal(f.stopped.length,1);
+});
+
+test("saturated lock slots do not churn cycles, releasing a slot enables a fresh assignment",()=>{
+  const f=cluster(3,{cap:2});
+  f.ship.lockedTargets.set(99,{});
+  f.add("III",8000);f.add("II",9000);f.add("II",10000);
+  f.start();f.tick(5000);f.tick(5000);
+  assert.deepEqual(f.ids(),[11,11,11]); assert.equal(f.stopped.length,0);
+  f.ship.lockedTargets.delete(99);f.tick(5000);f.tick();
+  assert.equal(new Set(f.ids()).size,2);
+});
+
 test("ordered groups mine highest grade first, then the next grade and next added ore", () => {
   const f = fixture({count: 1});
   f.rocks.splice(0, f.rocks.length,
@@ -528,12 +802,14 @@ test("preferences survive a new store/login without enabling automation", () => 
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "automining-prefs-"));
   try {
     const file = path.join(root, "prefs.json");
-    createPreferences(file).save(42, { order: "furthest", ores: ["veldspar", "scordite"], miningAnchor: { systemID: 30, x: 100, y: 200, z: 300 } });
+    createPreferences(file).save(42, { laserMode:"focus", mineDroneMode:"spread", order: "furthest", ores: ["veldspar", "scordite"], miningAnchor: { systemID: 30, x: 100, y: 200, z: 300 } });
     const store = createPreferences(file);
+    assert.equal(store.get(42).laserMode,"focus");
+    assert.equal(store.get(42).mineDroneMode,"spread");
     assert.deepEqual(store.get(42).miningAnchor, { systemID: 30, x: 100, y: 200, z: 300 });
     const controller = createController(() => null, () => null, console.error, store);
     assert.match(controller.command({ characterID: 42 }, parse("automining")), /OFF, furthest, filter: veldspar, scordite/);
-    assert.deepEqual(store.get(43), { enabled: false, order: "nearest", ores: [], approach: false, compress: false, lock: true, survey: false, surveySeconds: 60,
+    assert.deepEqual(store.get(43), { enabled: false, order: "nearest", laserMode: "spread", ores: [], approach: false, compress: false, lock: true, survey: false, surveySeconds: 60,
       haulEnabled: false, boostUnload: false, haulThreshold: 95, stationID: 0, storageKey: "personal", haulInterrupted: false, miningAnchor: null,
       defenseEnabled: false, defenseShieldEnabled: true, defenseShieldThreshold: 30, defenseArmorEnabled: false, defenseArmorThreshold: 30,
       recallDrones: true, launchDrones: false, droneGroupKey: "",

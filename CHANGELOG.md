@@ -2,6 +2,14 @@
 
 [Back to the guide](README.md) · [Release history](https://github.com/V0nCleef/EveJS-Automining/releases)
 
+## 1.2.49
+
+- Choose **Spread** or **Focus** under Mining → Laser targeting. Spread now assigns lasers to different asteroids in grade order before sharing. Focus concentrates compatible lasers on one rock. Both work independently of mining drones.
+- With automatic approach enabled, Spread looks for a shared firing position using the range of each miner. Lasers can keep working while the ship moves.
+
+- Mining Filter and Fleet Command now offer groups for all 28 graded ore families and four graded ice families in the current catalog. You can still select a single grade or just the base.
+- Active miners recheck for higher priorities every five seconds. Existing filter lists stay in place.
+
 ## 1.2.47
 
 - Restores AutoMining startup on Living Universe 261223.1 (bundle 32). LU handles its own NPC cargo saves and player mining transactions.

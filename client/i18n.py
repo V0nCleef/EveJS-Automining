@@ -84,7 +84,7 @@ _AM_ZH = {
     'Automatic mining drone orders': u'自动采矿无人机指令',
     'Make launched mining drones mine automatically': u'让已发射的采矿无人机自动采矿',
     'Uses the Mining Filter. An empty filter allows all ore.\nOnly drones launched by AutoMining receive mining orders.': u'使用采矿筛选；筛选为空时允许所有矿石。\n只有由 AutoMining 发射的无人机会收到采矿指令。',
-    'Drone target priority': u'无人机目标优先级', 'Drone targeting mode': u'无人机目标模式',
+    'Drone target priority': u'无人机目标优先级', 'Drone targeting mode': u'无人机目标模式', 'Laser targeting': u'采矿激光目标模式',
     'Nearest first': u'最近优先', 'Furthest first': u'最远优先',
     'Largest volume first': u'剩余体积最大优先', 'Smallest volume first': u'剩余体积最小优先',
     'Spread: separate asteroids when possible': u'分散：尽量分配不同的小行星',

@@ -853,6 +853,9 @@ def _am_build_window_class():
                                        (support,'survey','Automatic survey'),(support,'compress','Automatic compression')]:
                 self._toggles[key] = Checkbox(parent=cell, align=C.TOTOP, height=39, text=caption, checked=False, callback=self.Changed)
             self.orderEdit = Combo(parent=Field(targets, 'Target priority', hint='Target priority'), align=C.TOTOP, options=[('Nearest first', 'nearest'), ('Furthest first', 'furthest'), ('Largest volume first', 'largest'), ('Smallest volume first', 'smallest')], select='nearest', callback=self.Changed)
+            self.laserModeEdit = Combo(parent=Field(targets, 'Laser targeting', wide=True), align=C.TOTOP,
+                options=[('Spread: separate asteroids when possible', 'spread'), ('Focus: same best asteroid', 'focus')],
+                select='spread', callback=self.Changed)
             self.scopeLabel = EveLabelMedium(parent=targets, align=C.TOTOP, autoFitToText=True, padTop=14, padBottom=6, text='', color=(.53,.83,1,1))
             self._targetRow = row
             self.priorityHint = EveLabelSmall(parent=targets, align=C.TOTOP, state=C.UI_HIDDEN, text='')
@@ -2647,7 +2650,7 @@ def _am_build_window_class():
                     continue
                 label = getattr(widget, 'text', key)
                 self._settingIndex.append((pages.get(key, 0), label, widget))
-            for page, label, widget in [(0, 'Target priority', self.orderEdit), (0, 'Survey seconds', self.timerEdit),
+            for page, label, widget in [(0, 'Target priority', self.orderEdit), (0, 'Laser targeting', self.laserModeEdit), (0, 'Survey seconds', self.timerEdit),
                 (1, 'Drone target priority', self.mineDroneOrderEdit), (1, 'Drone targeting mode', self.mineDroneModeEdit),
                 (2, 'Mining Filter', self.availableSearch), (3, 'Drone group to launch', self.droneGroupEdit),
                 (4, 'Shield at or below (%)', self.defenseShieldEdit), (4, 'Armor at or below (%)', self.defenseArmorEdit),
@@ -3237,6 +3240,7 @@ def _am_build_window_class():
                 self.boosterCompressToggle.SetChecked(prefs.get('compress', False), report=False)
                 self.UpdateDroneJobControls()
                 self.orderEdit.SelectItemByValue(prefs['order'])
+                self.laserModeEdit.SelectItemByValue(prefs.get('laserMode', 'spread'))
                 self.mineDroneOrderEdit.SelectItemByValue(prefs.get('mineDroneOrder', 'nearest'))
                 self.mineDroneModeEdit.SelectItemByValue(prefs.get('mineDroneMode', 'spread'))
                 self.timerEdit.SetValue(prefs['surveySeconds'], docallback=False)
@@ -3395,7 +3399,7 @@ def _am_build_window_class():
             if helper:
                 helper.hint = description
             if hasattr(self, '_targetRow'):
-                self._targetRow.height = 268
+                self._targetRow.height = 316
 
         def BuildOreFilter(self, filterPanel):
             filterActions = Container(parent=filterPanel, align=C.TOBOTTOM, height=42, padTop=6)
@@ -3548,7 +3552,7 @@ def _am_build_window_class():
 
         def ReadSettings(self):
             prefs = dict((key, bool(widget.GetValue())) for key, widget in self._toggles.items())
-            prefs.update(ores=list(self._selected), order=self.orderEdit.GetValue(), surveySeconds=self.timerEdit.GetValue(),
+            prefs.update(ores=list(self._selected), order=self.orderEdit.GetValue(), laserMode=self.laserModeEdit.GetValue(), surveySeconds=self.timerEdit.GetValue(),
                          mineDroneOrder=self.mineDroneOrderEdit.GetValue(), mineDroneMode=self.mineDroneModeEdit.GetValue(),
                          droneGroupKey=self.droneGroupEdit.GetValue() or '',
                          ratMiningGroupKey=self.ratMiningGroupEdit.GetValue() or '',

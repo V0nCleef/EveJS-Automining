@@ -178,6 +178,15 @@ w._toggles['mineDrones'].SetChecked(True);w.mineDroneOrderEdit.SelectItemByValue
 w.mineDroneModeEdit.SelectItemByValue('focus');w.Changed();w.Save()
 assert state['settings']['mineDrones'] is True and state['settings']['mineDroneOrder']=='furthest'
 assert state['settings']['mineDroneMode']=='focus'
+assert [value for label,value in w.laserModeEdit.options]==['spread','focus']
+assert w.laserModeEdit.GetValue()=='spread'
+w.laserModeEdit.SelectItemByValue('focus');w.mineDroneModeEdit.SelectItemByValue('spread');w.Changed();w.Save()
+w.Refresh(True)
+assert w.laserModeEdit.GetValue()=='focus' and w.mineDroneModeEdit.GetValue()=='spread'
+assert state['settings']['laserMode']=='focus' and state['settings']['mineDroneMode']=='spread'
+w.laserModeEdit.SelectItemByValue('spread');w.mineDroneModeEdit.SelectItemByValue('focus');w.Changed();w.Save()
+assert state['settings']['laserMode']=='spread' and state['settings']['mineDroneMode']=='focus'
+print("PASS: laser targeting saves and refreshes independently of drone mode")
 w.availableSearch.SetValue('veldspar');w.Search()
 assert [(n.label,n.oreKey) for n in w.availableScroll.entries if n.oreKey in ('veldspar','veldspar 0-grade')] == [
     ('Veldspar (group)','veldspar'),('Veldspar','veldspar 0-grade')]
